@@ -1,0 +1,124 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  selftest:
+    name: Selftest (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-22.04]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Python with Tkinter (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-tk
+          python3 -c "import tkinter; print('Tk', tkinter.TkVersion)"
+
+      - uses: actions/setup-python@v5
+        if: runner.os != 'Linux'
+        with:
+          python-version: "3.12"
+
+      - name: Selftest
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then PY=python3; else PY=python; fi
+          "$PY" main.py --selftest
+
+  build:
+    name: Build (${{ matrix.os }})
+    needs: selftest
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            artifact: TakeCoffee-Windows
+            path: dist/TakeCoffee.exe
+          - os: macos-latest
+            artifact: TakeCoffee-macOS
+            path: dist/TakeCoffee-macOS.zip
+          - os: ubuntu-22.04
+            artifact: TakeCoffee-Linux
+            path: dist/take-coffee-linux-*.tar.gz
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Python with Tkinter (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-tk python3-venv
+          python3 -m venv .venv
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+
+      - uses: actions/setup-python@v5
+        if: runner.os != 'Linux'
+        with:
+          python-version: "3.12"
+
+      - name: Install build dependencies
+        run: python -m pip install -r requirements-dev.txt
+
+      - name: Build
+        run: python scripts/build.py
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.path }}
+          if-no-files-found: error
+
+  release:
+    name: Release
+    needs: build
+    if: >-
+      github.event_name == 'push' &&
+      (startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release
+          merge-multiple: true
+
+      - name: Show files
+        run: ls -lh release
+
+      # Пуш тега vX.Y.Z -> полноценный релиз с файлами для Windows, macOS и Linux.
+      - name: Publish release (tag v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release/*
+          generate_release_notes: true
+
+      # Каждый пуш в main обновляет предрелиз "latest-build" со свежими сборками.
+      - name: Publish rolling build (main)
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest-build
+          name: Последняя сборка (main)
+          prerelease: true
+          body: |
+            Свежая автоматическая сборка из ветки `main` (коммит ${{ github.sha }}).
+            Здесь всегда лежат готовые файлы для Windows, macOS и Linux.
+          files: release/*

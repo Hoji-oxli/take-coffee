@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Take Coffee
+Comment=Keeps the screen and system awake while a timer, date or goal is active
+Comment[ru]=Не даёт экрану и системе заснуть, пока идёт таймер, время или цель
+Exec=take-coffee
+Icon=take-coffee
+Terminal=false
+Categories=Utility;
+StartupNotify=false

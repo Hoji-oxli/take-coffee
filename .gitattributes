@@ -1,0 +1,7 @@
+# Нормализация переводов строк: в репозитории LF, .bat — CRLF (требование cmd.exe)
+* text=auto eol=lf
+*.bat text eol=crlf
+
+*.png binary
+*.ico binary
+*.icns binary
