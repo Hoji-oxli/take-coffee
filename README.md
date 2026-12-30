@@ -1,8 +1,13 @@
 # Take Coffee ☕
 
-Лёгкая кроссплатформенная утилита (**Windows**, **macOS**, **Linux**): **не даёт экрану и системе заснуть**, пока идёт таймер, не наступило выбранное время, не выполнена цель или пока вы сами не остановите режим. Не даёт компьютеру уйти в сон во время загрузок, рендера, установки, долгой команды или созвона.
+**Take Coffee** не даёт экрану и системе заснуть, пока идёт таймер, не наступила выбранная дата, не выполнена цель или пока вы сами не остановите режим. Пригодится для загрузок, рендера, установки, долгой команды или созвона.
 
-Только стандартная библиотека Python (Tkinter) — никаких pip-пакетов для запуска. Тёмный интерфейс «кофе», кольцо прогресса, всплывающие уведомления, сохранение последних настроек. Интерфейс переключается между **7 языками** (русский, английский, немецкий, испанский, французский, португальский, узбекский).
+![Платформы](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-F0A85A?style=flat-square)
+![Python](https://img.shields.io/badge/python-3.9%2B-3776AB?style=flat-square)
+![Лицензия](https://img.shields.io/badge/license-MIT-8FD19A?style=flat-square)
+![Языки](https://img.shields.io/badge/languages-7-EE8B72?style=flat-square)
+
+Только стандартная библиотека Python (Tkinter) — для запуска ничего доустанавливать не нужно.
 
 | Спит | Таймер идёт |
 |---|---|
@@ -14,100 +19,85 @@
 
 *Скриншоты — настоящие, сняты с Windows-версии.*
 
-## Возможности
+## Что умеет
 
-| Вкладка | Что делает |
-|---|---|
-| **До даты** | Экран бодрствует до выбранных даты и времени. Спинбоксы + быстрые кнопки «+1 час», «+3 часа», «До 22:00», «До 07:00». Прошедшее время не принимается. |
-| **Таймер** | Бодрствует заданное число часов и минут. Пресеты: 15 мин, 30 мин, 1 час, 2 часа, 4 часа. |
-| **Цель** | Бодрствует, пока не завершится выбранная цель (см. ниже). |
-| **Всегда** | Бодрствует, пока не нажать «Остановить». |
+- **До даты** — экран бодрствует до выбранных даты и времени. Быстрые кнопки: «+1 час», «+3 часа», «До 22:00», «До 07:00». Прошедшее время не принимается.
+- **Таймер** — заданное число часов и минут; пресеты от 15 минут до 4 часов.
+- **Цель** — экран бодрствует, пока цель не выполнена:
+  - **Файл / папка** — файл появился и 6 секунд не растёт, либо в папке 8 секунд не меняются загрузки (`.crdownload`, `.part`, `.tmp` и т. п.);
+  - **Процесс** — выберите из списка или впишите имя (`chrome.exe`, `steam.exe`; `firefox`, `Google Chrome` на macOS/Linux); ждём и запуск, и завершение всех копий;
+  - **Команда** — программа запускается без окна, удержание идёт до её завершения (`ping -n 3600 127.0.0.1`, `sleep 3600`).
+- **Всегда** — бодрствует, пока не нажать «Остановить».
+- **Трей и уведомления** — на Windows окно прячется в трей при закрытии, значок меняет цвет; об окончании сообщают всплывающая карточка и звук. После завершения режима удержание снимается, и система снова может уснуть по своим настройкам.
 
-**Цели:**
+## Языки
 
-- **Файл / папка** (кнопки «Файл…» и «Папка…» или ручной ввод пути):
-  - *файл* — ждём, пока он появится и его размер не будет меняться 6 секунд (большая загрузка с известным итоговым файлом или любой «пишущийся» файл);
-  - *папка* — ждём завершения загрузок: пока в папке есть `.crdownload`, `.part`, `.partial`, `.tmp`, `.download`, `.opdownload`, `.td`, `.bc!` — режим работает; когда файлы перестали меняться и появляться на 8 секунд — цель достигнута. Обычно достаточно выбрать папку `Downloads` и начать скачивание в браузере.
-- **Процесс** — выберите процесс из списка или впишите имя (`chrome.exe`, `steam.exe` в Windows; `firefox`, `Google Chrome` в macOS/Linux). Экран бодрствует, пока процесс запущен; когда все его копии завершились — режим останавливается. Если процесса ещё нет, приложение ждёт его запуска.
-- **Команда** — любая программа запускается без окна, экран бодрствует до её завершения. Примеры: `ping -n 3600 127.0.0.1` (Windows), `sleep 3600` (macOS/Linux), `"C:\path\app.exe" --arg`. Для команд оболочки в Windows пишите `cmd /c ...`. Ненулевой код выхода тоже считается завершением (показывается в статусе).
+**Русский · English · Deutsch · Español · Français · Português · O'zbekcha**
 
-После достижения цели, истечения таймера/даты или нажатия «Остановить» удержание снимается: система снова может выключить экран и уснуть по своим настройкам (приложение не выключает экран принудительно). Об окончании сообщают всплывающая карточка и звук.
+- Кнопка языка — в правом верхнем углу окна. Язык меняется сразу, без перезапуска; введённые значения и текущий режим сохраняются.
+- При первом запуске язык берётся из системы (язык интерфейса Windows; `LC_ALL`/`LANG`/`LANGUAGE`, а на macOS ещё `AppleLanguages`), иначе включается английский.
+- Выбор запоминается в `settings.json` (`language`). Принудительно: `TAKE_COFFEE_LANG=ru` (или `en`, `de`, `es`, `fr`, `pt`, `uz`).
+- Переведено всё: вкладки, подсказки, ошибки, статусы, тосты, меню трея и подсказки для каждой ОС.
 
-## Язык интерфейса
-
-- Кнопка с названием языка — в правом верхнем углу окна. Клик открывает список: **Русский, English, Deutsch, Español, Français, Português, O'zbekcha**.
-- Язык меняется **сразу, без перезапуска**: перерисовываются все вкладки, подсказки, статусы, ошибки, кнопки, тосты, меню трея и подсказка значка в трее. Введённые значения (время, путь, команда) и текущий режим сохраняются.
-- Выбранный язык запоминается в `settings.json` (ключ `language`) и используется при следующем запуске.
-- При первом запуске язык выбирается по языку системы (Windows — язык интерфейса Windows; macOS — переменные `LC_ALL`, `LC_MESSAGES`, `LANG`, `LANGUAGE`, а если их нет — системный список `AppleLanguages`; Linux — те же переменные). Если язык системы не поддерживается — включается английский.
-- Переменная окружения `TAKE_COFFEE_LANG` (`ru`, `en`, `de`, `es`, `fr`, `pt`, `uz`) задаёт язык принудительно — удобно для тестов и скриншотов.
-- Даты и время в полях ввода остаются в привычном для русскоязычных виде (`ДД.ММ.ГГГГ ЧЧ:ММ`); подсказка-пример в тексте ошибки на каждом языке своя.
-
-## Как запустить
+## Запуск
 
 ### Готовые сборки
 
-Лежат в разделе **Releases** этого репозитория (см. «Публикация на GitHub» ниже — сборки делает GitHub Actions):
+Лежат в **Releases** этого репозитория:
 
-- **Windows** — `TakeCoffee.exe`, один файл, ничего устанавливать не нужно, консоль не открывается.
-- **macOS** — `TakeCoffee-macOS.zip`: распаковать, перетащить `Take Coffee.app` в «Программы». Сборка не подписана Apple, поэтому при первом запуске: правый клик по приложению → **«Открыть»** → «Открыть». (Или в терминале: `xattr -dr com.apple.quarantine "Take Coffee.app"`.)
-- **Linux** — `take-coffee-linux-x86_64.tar.gz`: распаковать и запустить `./take-coffee` (нужны системные библиотеки Tk и X11 — в обычном десктопном дистрибутиве они уже есть). Чтобы добавить в меню приложений: скопировать `take-coffee` в `~/.local/bin/`, `take-coffee.png` — в `~/.local/share/icons/`, `take-coffee.desktop` — в `~/.local/share/applications/`.
+- **Windows** — `TakeCoffee.exe`: один файл, ничего устанавливать не нужно, консоль не открывается.
+- **macOS** — `TakeCoffee-macOS.zip`: распаковать и перетащить `Take Coffee.app` в «Программы». Сборка не подписана: при первом запуске правый клик по приложению → **«Открыть»** → «Открыть».
+- **Linux** — `take-coffee-linux-x86_64.tar.gz`: распаковать и запустить `./take-coffee` (нужны системные Tk и X11 — в обычном десктопе они уже есть).
 
 ### Из исходников
 
-Нужен Python **3.9+** с Tkinter (проверено на Python 3.15 в Windows):
+Нужен Python **3.9+** с Tkinter (проверено на Python 3.15 в Windows; в CI — 3.12 и системный python3).
 
 ```bash
 python main.py              # запустить приложение
-python main.py --minimized  # стартовать свёрнутым: трей (Windows), Dock (macOS), панель задач (Linux)
-python main.py --selftest   # самопроверка логики без интерфейса (включая переводы)
-python main.py --version    # версия
+python main.py --minimized  # стартовать свёрнутым: трей / Dock / панель задач
+python main.py --selftest   # самопроверка логики без интерфейса
+python scripts/smoke_gui.py # короткий GUI-smoke: окно, вкладки, таймер, язык
 python -m take_coffee       # то же самое через пакет
-python scripts/smoke_gui.py # короткий GUI-smoke: окно, вкладки, таймер, смена языка
 ```
 
-В Windows из исходников можно запускать без консоли двойным кликом по **`TakeCoffee.bat`** (ищет `pythonw` / `pyw`, иначе запускает `python`).
+В Windows из исходников удобно запускать двойным кликом по **`TakeCoffee.bat`** — он стартует через `pythonw` без консоли. Своя иконка чашки — в панели задач, трее и Dock (у собранного `.app`).
 
 ## Поведение на разных ОС
 
 | | Windows | macOS | Linux |
 |---|---|---|---|
-| **Удержание экрана** | `PowerCreateRequest` (экран + система) и `SetThreadExecutionState`, обновляется каждые 30 с | `/usr/bin/caffeinate -d -i -s -w <pid>` — живёт, пока жив процесс приложения | D-Bus `org.gnome.SessionManager.Inhibit` (GNOME, флаги 12 = не засыпать + не гаснуть), D-Bus `org.freedesktop.ScreenSaver.Inhibit` (KDE, XFCE, Cinnamon, MATE), `systemd-inhibit --what=idle:sleep` — включается всё, что доступно |
-| **Трей** | нативный значок в трее (`Shell_NotifyIconW`) с меню «Открыть / Остановить режим / Выход»; значок меняет цвет (янтарный — бодрствует, серый — спит) | трея нет: окно прячется, приложение остаётся в Dock; клик по значку в Dock возвращает окно | трея нет |
-| **Крестик окна** | прячет окно в трей, режим продолжает работать | прячет окно, приложение остаётся в Dock | закрывает приложение; если режим активен — сначала спрашивает подтверждение |
-| **Второй экземпляр** | mutex + сообщение окну первого экземпляра | flock на файле + файл-запрос «показать окно» | так же, как в macOS |
-| **Список процессов** | `CreateToolhelp32Snapshot` | `ps -A -o comm=` | `/proc/<pid>/comm` и `/proc/<pid>/cmdline`, запасной вариант — `ps` |
-| **Звук завершения** | системный `SystemAsterisk` (`winsound`) | `afplay Glass.aiff` | `paplay` / `pw-play` / `canberra-gtk-play`, иначе системный звонок Tk |
-| **Тёмный заголовок** | DWM (Windows 10 2004+ и Windows 11) | системный | системный |
-| **Настройки** | `%APPDATA%\TakeCoffee\settings.json` | `~/Library/Application Support/TakeCoffee/settings.json` | `$XDG_CONFIG_HOME/TakeCoffee/settings.json` (обычно `~/.config/...`) |
+| **Удержание экрана** | `PowerCreateRequest` + `SetThreadExecutionState`, обновление каждые 30 с | `caffeinate -d -i -s -w <pid>` | D-Bus `org.gnome.SessionManager.Inhibit`, `org.freedesktop.ScreenSaver.Inhibit` (KDE, XFCE, Cinnamon, MATE), `systemd-inhibit` — всё, что доступно |
+| **Трей и закрытие окна** | нативный трей; крестик прячет окно, режим продолжает работать | трея нет; крестик прячет окно, приложение остаётся в Dock | трея нет; крестик завершает приложение (при активном режиме — с подтверждением) |
+| **Второй экземпляр** | mutex + сообщение окну первого | flock + файл-запрос «показать окно» | как в macOS |
+| **Процессы** | `CreateToolhelp32Snapshot` | `ps` | `/proc` + запасной `ps` |
+| **Звук** | `winsound` (`SystemAsterisk`) | `afplay Glass.aiff` | `paplay` / `pw-play` / `canberra-gtk-play`, иначе звонок Tk |
+| **Настройки** | `%APPDATA%\TakeCoffee\settings.json` | `~/Library/Application Support/TakeCoffee/settings.json` | `$XDG_CONFIG_HOME/TakeCoffee/settings.json` |
 
-Переменная окружения `TAKE_COFFEE_CONFIG_DIR` подменяет папку настроек (используется в тестах).
+Переменная `TAKE_COFFEE_CONFIG_DIR` подменяет папку настроек (используется в тестах).
 
 ## Статус платформ (честно)
 
 | | Windows | macOS | Linux |
 |---|---|---|---|
-| Самотест логики (`--selftest`) | ✅ проверен вручную | ✅/⚙️ запускается в GitHub Actions | ✅/⚙️ запускается в GitHub Actions |
-| GUI-smoke (`scripts/smoke_gui.py`) | ✅ запускается вручную | ❌ не запускается | ⚙️ запускается в GitHub Actions под Xvfb |
-| Сборка в GitHub Actions | ✅ настроена | ✅ настроена | ✅ настроена |
-| Сборка проверена локально | ✅ `TakeCoffee.exe` собран и протестирован | ❌ | ❌ |
-| Запуск вживую (окно, трей, удержание экрана) | ✅ проверено: все режимы, все цели, 7 языков, трей, тосты, один экземпляр, настройки, `--minimized`, тёмный заголовок | ❌ **не проверялось вживую** | ⚙️ окно под Xvfb в CI; на реальном рабочем столе — ❌ не проверялось |
+| Самотест (`--selftest`) | ✅ вручную | ⚙️ настроен в CI | ⚙️ настроен в CI |
+| GUI-smoke (`scripts/smoke_gui.py`) | ✅ вручную | ❌ | ⚙️ настроен в CI под Xvfb |
+| Сборка в CI | ⚙️ настроена | ⚙️ настроена | ⚙️ настроена |
+| Живой запуск | ✅ все режимы, цели, 7 языков, трей, тосты, настройки, иконка | ❌ не проверялось вживую | ❌ не проверялось вживую |
 
-- **Windows** — основная платформа, проверена вручную: самотест, GUI-тесты всех режимов и целей, переключение всех 7 языков (тексты помещаются в кнопки и карточки), собранный `TakeCoffee.exe` (окно, трей, второй экземпляр, скрытие в трей, `--minimized`, тёмный заголовок).
-- **macOS** — код написан и собирается в CI; общие части (форматирование, цели, `caffeinate`, `ps`, один экземпляр) проверяются самотестом. Но **вживую на Mac приложение не запускалось**: удержание экрана, Dock и звук не проверены на реальной системе.
-- **Linux** — код написан и собирается в CI; в GitHub Actions под Xvfb запускается короткий GUI-smoke (окно создаётся, вкладки переключаются, таймер стартует и останавливается, язык меняется). Удержание экрана через D-Bus/`systemd-inhibit` на реальном рабочем столе (GNOME/KDE) **не проверялось** — в CI этих сервисов нет, и приложение там честно показывает предупреждение.
-- После пуша загляните во вкладку **Actions**: зелёный статус задания `Build` означает, что самотест, GUI-smoke (Linux) и сборка под вашу ОС прошли; если что-то не так — там будет видно, что именно.
+- **Windows** проверена вручную полностью: самотест, GUI-тесты, переключение всех 7 языков, собранный `TakeCoffee.exe`, иконка в панели задач при запуске из исходников.
+- **macOS** и **Linux**: в GitHub Actions настроены самотест на каждой ОС и сборка, на Linux дополнительно GUI-smoke под Xvfb. Но **вживую на Mac и на реальном Linux-десктопе приложение не запускалось**: `caffeinate`, Dock, звук и удержание через реальный D-Bus/`systemd-inhibit` не проверены. Итог CI смотрите во вкладке **Actions**.
 
-## Ограничения и что не сделано
+## Ограничения
 
-- **Автозапуск не встроен.** Windows: ярлык на `TakeCoffee.exe` в `Win+R` → `shell:startup`, в свойствах ярлыка добавить `--minimized`. macOS: «Системные настройки → Основные → Элементы входа». Linux: `.desktop`-файл в `~/.config/autostart/`.
-- **Экран не выключается принудительно** после завершения режима — только снимается удержание.
-- **Папка — это эвристика** по активности файлов: если во время «ожидания загрузки» в ту же папку пишет посторонняя программа, финиш может сдвинуться. Для точного ожидания выбирайте конкретный файл.
-- **Политики питания ОС сильнее:** при закрытии крышки ноутбука, критическом заряде батареи или принудительном сне система может уснуть, несмотря на удержание. На macOS `caffeinate -s` не действует от батареи, а закрытая крышка усыпляет Mac.
-- **macOS:** сборка не подписана и не нотаризована (Gatekeeper попросит «Открыть» через правый клик); иконки в строке меню нет (для неё нужен PyObjC/rumps — сознательно без внешних зависимостей); CI собирает под архитектуру раннера GitHub (`macos-latest` — Apple Silicon), для Intel-мака соберите локально: `python scripts/build.py`.
-- **Linux:** нет трея, закрытие окна завершает работу приложения; удержание экрана работает, только если в системе есть `systemd-inhibit` или D-Bus-инструменты (`gdbus` / `dbus-send`) и поддержка ScreenSaver/SessionManager в рабочем окружении. Если ничего не сработало, приложение честно пишет в окне: «Удержание экрана недоступно: … Экран может погаснуть». Сборка в CI — x86_64 на Ubuntu 22.04 (glibc 2.35+); для ARM или старых дистрибутивов соберите локально.
-- **Уведомления** — собственные всплывающие карточки Tkinter в правом нижнем углу, а не системный центр уведомлений.
-- **Проверка вживую на macOS и на реальном Linux-десктопе не проводилась** (см. «Статус платформ»); Linux проверен только в CI под Xvfb (окно и логика интерфейса), без реального D-Bus/`systemd-inhibit`.
-- **Переводы** — семь языков; в каждом языке одинаковый набор строк (это проверяет самотест). Русский и английский вычитаны, немецкий/испанский/французский/португальский/узбекский — рабочие переводы, возможны неуклюжие формулировки (узбекский — латиницей). Формат даты в полях ввода везде `ДД.ММ.ГГГГ ЧЧ:ММ`.
+- Автозапуск не встроен (Windows — ярлык с `--minimized` в `shell:startup`; macOS — «Элементы входа»; Linux — `.desktop` в `~/.config/autostart/`).
+- Экран не выключается принудительно — после завершения режима просто снимается удержание.
+- Папка — эвристика по активности файлов: посторонняя запись в ту же папку может сдвинуть финиш. Для точности выбирайте конкретный файл.
+- Политики питания ОС сильнее: закрытая крышка ноутбука или критический заряд батареи усыпят компьютер. На macOS `caffeinate -s` не действует от батареи.
+- macOS-сборка не подписана и не нотаризована; пункта в строке меню нет (нужен PyObjC — сознательно без зависимостей); CI собирает под Apple Silicon, для Intel — `python scripts/build.py` локально.
+- Linux-сборка в CI — x86_64 (glibc 2.35+); удержание работает, только если есть `systemd-inhibit` или D-Bus-инструменты (`gdbus` / `dbus-send`) и поддержка в окружении. Если ничего не сработало, приложение честно пишет: «Удержание экрана недоступно: …».
+- Уведомления — собственные карточки Tkinter, а не системный центр уведомлений.
+- Переводы: русский и английский вычитаны; немецкий, испанский, французский, португальский и узбекский (латиница) — рабочие, возможны неуклюжие формулировки. Формат даты в полях ввода везде `ДД.ММ.ГГГГ ЧЧ:ММ`.
 
 ## Структура репозитория
 
@@ -116,27 +106,22 @@ python scripts/smoke_gui.py # короткий GUI-smoke: окно, вкладк
 ├── main.py                      # точка входа: python main.py
 ├── TakeCoffee.bat               # запуск из исходников без консоли (Windows)
 ├── take_coffee/
-│   ├── __init__.py              # имя и версия приложения
-│   ├── entry.py                 # аргументы, один экземпляр, трей, главное окно
-│   ├── app.py                   # окно: вкладки, кольцо, статус, тосты, выбор языка, настройки
-│   ├── core.py                  # форматирование, разбор полей, цели (тексты через i18n)
-│   ├── i18n.py                  # выбор языка, определение языка системы, t(key, **kwargs)
-│   ├── locales/                 # словари переводов: ru, en, de, es, fr, pt, uz
-│   ├── widgets.py               # RoundButton, скруглённые фигуры и градиенты
+│   ├── __init__.py              # имя и версия
+│   ├── entry.py                 # аргументы, один экземпляр, трей, окно
+│   ├── app.py                   # окно: вкладки, кольцо, статус, тосты, язык
+│   ├── core.py                  # форматирование, разбор полей, цели
+│   ├── i18n.py                  # выбор и автоопределение языка, t(key, **kwargs)
+│   ├── locales/                 # переводы: ru, en, de, es, fr, pt, uz
+│   ├── widgets.py               # RoundButton, скруглённые фигуры, градиенты
 │   ├── theme.py                 # палитра и шрифты
-│   ├── settings.py              # чтение/запись settings.json (включая language)
-│   ├── paths.py                 # пути к ресурсам и папке настроек
+│   ├── settings.py              # settings.json (включая language)
+│   ├── paths.py                 # пути к ресурсам и настройкам
 │   ├── selftest.py              # python main.py --selftest
-│   └── platforms/
-│       ├── __init__.py          # выбор реализации под текущую ОС
-│       ├── base.py              # общее для macOS/Linux: ps, kill, один экземпляр
-│       ├── win.py               # Windows: KeepAwake, трей, процессы, DWM, звук
-│       ├── macos.py             # macOS: caffeinate, Dock, afplay
-│       └── linux.py             # Linux: D-Bus / systemd-inhibit, /proc, звук
-├── assets/                      # иконки: coffee.ico, coffee_idle.ico, coffee.icns, png
+│   └── platforms/               # __init__, base, win, macos, linux
+├── assets/                      # иконки: ico, icns, png
 ├── scripts/
-│   ├── build.py                 # сборка в dist/ через PyInstaller (все ОС)
-│   ├── smoke_gui.py             # короткий GUI-smoke (окно, вкладки, таймер, язык)
+│   ├── build.py                 # сборка в dist/ (PyInstaller, все ОС)
+│   ├── smoke_gui.py             # короткий GUI-smoke
 │   └── make_icons.py            # пересоздать иконки (Pillow)
 ├── packaging/take-coffee.desktop
 ├── docs/screenshots/
@@ -157,17 +142,16 @@ python scripts/build.py
 - macOS → `dist/TakeCoffee.app` и `dist/TakeCoffee-macOS.zip`
 - Linux → `dist/take-coffee-linux-x86_64.tar.gz` (бинарник, `.desktop`, иконка)
 
-Иконки пересоздаются командой `python scripts/make_icons.py` (обычно не нужно — готовые лежат в `assets/`).
+Иконки пересоздаются командой `python scripts/make_icons.py` (готовые уже лежат в `assets/`).
 
 ## English (short)
 
-**Take Coffee** keeps your screen and computer awake while a timer, a date, a goal (file / folder of downloads / process / command) or "forever" mode is active. Pure Python standard library (Tkinter); dark coffee theme; tray icon on Windows, Dock behaviour on macOS. The interface is available in **7 languages** — Русский, English, Deutsch, Español, Français, Português, O'zbekcha.
+**Take Coffee** keeps your screen and computer awake while a timer, a date, a goal (file / downloads folder / process / command) or "forever" mode is active. Pure standard-library Python (Tkinter); dark coffee theme; tray icon on Windows, Dock behaviour on macOS; **7 interface languages** — Русский, English, Deutsch, Español, Français, Português, O'zbekcha.
 
-- **Language:** click the language button in the top-right corner of the window to switch instantly (no restart, your current inputs stay). On first launch the app picks your system language, falling back to English; the choice is saved in `settings.json` (`language`). Force a language with `TAKE_COFFEE_LANG=en` (or `ru`, `de`, `es`, `fr`, `pt`, `uz`).
-- **Run from source:** `python main.py` (Python 3.9+ with Tkinter). `python scripts/smoke_gui.py` runs a short GUI smoke test.
-- **Download builds:** see Releases — `TakeCoffee.exe` (Windows), `TakeCoffee-macOS.zip` (macOS, unsigned: right-click → Open the first time), `take-coffee-linux-x86_64.tar.gz` (Linux, run `./take-coffee`).
-- **Build locally:** `pip install -r requirements-dev.txt && python scripts/build.py`.
-- **Platform status, honestly:** Windows is tested end-to-end (selftest, GUI, all 7 languages, built exe). macOS and Linux code is written, builds and passes the selftest in GitHub Actions; Linux also runs a GUI smoke test under Xvfb in CI, but neither has been **run live on a real desktop** by the author. macOS live behaviour (caffeinate, Dock, sound) and Linux screen-hold via real GNOME/KDE D-Bus or `systemd-inhibit` remain unverified. On Linux the screen is kept awake via GNOME/KDE/XFCE D-Bus inhibitors and `systemd-inhibit`; closing the window quits the app (no tray).
+- **Language:** click the language button in the top-right corner to switch instantly (inputs and mode stay). First launch picks the system language, falling back to English; the choice is saved in `settings.json`. Override with `TAKE_COFFEE_LANG=en` (or `ru`, `de`, `es`, `fr`, `pt`, `uz`).
+- **Run from source:** `python main.py` (Python 3.9+ with Tkinter); `python scripts/smoke_gui.py` runs a short GUI smoke test.
+- **Builds:** see Releases — `TakeCoffee.exe` (Windows), `TakeCoffee-macOS.zip` (unsigned: right-click → Open the first time), `take-coffee-linux-x86_64.tar.gz` (run `./take-coffee`). Local build: `pip install -r requirements-dev.txt && python scripts/build.py`.
+- **Status, honestly:** Windows is tested end-to-end (selftest, GUI, 7 languages, built exe, taskbar/tray icon). macOS and Linux have selftest + build jobs in GitHub Actions (Linux also runs a GUI smoke test under Xvfb) — see the Actions tab for the latest status — but neither has been run live on a real desktop. On Linux the screen is kept awake via GNOME/KDE/XFCE D-Bus inhibitors and `systemd-inhibit`; closing the window quits the app (no tray).
 - **Not implemented:** autostart, forced screen-off, macOS menu-bar icon, signed/notarized macOS builds, Linux ARM builds.
 
 MIT License.

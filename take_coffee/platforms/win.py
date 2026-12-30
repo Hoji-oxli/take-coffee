@@ -40,6 +40,9 @@ IMAGE_ICON, LR_LOADFROMFILE = 1, 0x10
 MF_STRING, MF_GRAYED, MF_SEPARATOR = 0x0, 0x1, 0x800
 TPM_RETURNCMD, TPM_RIGHTBUTTON, TPM_NONOTIFY = 0x100, 0x2, 0x80
 SM_CXSMICON, SM_CYSMICON = 49, 50
+SM_CXICON, SM_CYICON = 11, 12
+WM_SETICON, ICON_SMALL, ICON_BIG = 0x0080, 0, 1
+APP_USER_MODEL_ID = "TakeCoffee.Desktop"
 CMD_OPEN, CMD_STOP, CMD_QUIT = 1001, 1002, 1003
 ERROR_ALREADY_EXISTS = 183
 TH32CS_SNAPPROCESS = 0x2
@@ -121,6 +124,10 @@ user32.MessageBoxW.argtypes = [HWND, wintypes.LPCWSTR, wintypes.LPCWSTR, wintype
 user32.MessageBoxW.restype = ctypes.c_int
 shell32.Shell_NotifyIconW.argtypes = [wintypes.DWORD, ctypes.POINTER(NOTIFYICONDATAW)]
 shell32.Shell_NotifyIconW.restype = wintypes.BOOL
+shell32.SetCurrentProcessExplicitAppUserModelID.argtypes = [wintypes.LPCWSTR]
+shell32.SetCurrentProcessExplicitAppUserModelID.restype = ctypes.c_long
+user32.SendMessageW.argtypes = [HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+user32.SendMessageW.restype = LRESULT
 kernel32.GetModuleHandleW.argtypes = [wintypes.LPCWSTR]
 kernel32.GetModuleHandleW.restype = HANDLE
 kernel32.CreateMutexW.argtypes = [ctypes.c_void_p, wintypes.BOOL, wintypes.LPCWSTR]
@@ -403,6 +410,12 @@ def setup_dpi() -> None:
         ctypes.windll.shcore.SetProcessDpiAwareness(1)
     except Exception:
         pass
+    # Своя личность приложения для панели задач: иначе при запуске из исходников
+    # (python.exe / pythonw.exe) Windows может показывать значок Python.
+    try:
+        shell32.SetCurrentProcessExplicitAppUserModelID(APP_USER_MODEL_ID)
+    except Exception:
+        pass
 
 
 def apply_window_style(root, retries: int = 0) -> None:
@@ -434,8 +447,45 @@ def apply_window_style(root, retries: int = 0) -> None:
         retry()
 
 
+def _apply_hicons(root, retries: int = 0) -> None:
+    """Ставит большие и малые иконки Take Coffee на настоящее окно (taskbar, Alt+Tab)."""
+    ico = resource_path("assets/coffee.ico")
+
+    def retry():
+        if retries > 0:
+            try:
+                root.after(150, lambda: _apply_hicons(root, retries - 1))
+            except tk.TclError:
+                pass
+
+    try:
+        root.update_idletasks()
+        hwnd = user32.GetParent(root.winfo_id()) or root.winfo_id()
+        big = getattr(root, "_tc_hicon_big", None)
+        small = getattr(root, "_tc_hicon_small", None)
+        if not big:
+            big = user32.LoadImageW(None, ico, IMAGE_ICON, user32.GetSystemMetrics(SM_CXICON),
+                                    user32.GetSystemMetrics(SM_CYICON), LR_LOADFROMFILE)
+            if big:
+                root._tc_hicon_big = big
+        if not small:
+            small = user32.LoadImageW(None, ico, IMAGE_ICON, user32.GetSystemMetrics(SM_CXSMICON),
+                                      user32.GetSystemMetrics(SM_CYSMICON), LR_LOADFROMFILE)
+            if small:
+                root._tc_hicon_small = small
+        if big:
+            user32.SendMessageW(hwnd, WM_SETICON, ICON_BIG, big)
+        if small:
+            user32.SendMessageW(hwnd, WM_SETICON, ICON_SMALL, small)
+        if not big or not small:
+            retry()
+    except Exception:
+        retry()
+
+
 def after_root_ready(root, on_show, on_quit=None) -> None:
     root.after(80, lambda: apply_window_style(root, 12))
+    root.after(40, lambda: _apply_hicons(root, 12))
 
 
 def set_window_icon(root) -> None:
@@ -444,6 +494,7 @@ def set_window_icon(root) -> None:
         root.iconbitmap(resource_path("assets/coffee.ico"))
     except Exception:
         pass
+    _apply_hicons(root)
 
 
 # ---------------------------------------------------------------- один экземпляр
