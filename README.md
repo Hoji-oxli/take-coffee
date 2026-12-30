@@ -2,7 +2,7 @@
 
 Лёгкая кроссплатформенная утилита (**Windows**, **macOS**, **Linux**): **не даёт экрану и системе заснуть**, пока идёт таймер, не наступило выбранное время, не выполнена цель или пока вы сами не остановите режим. Не даёт компьютеру уйти в сон во время загрузок, рендера, установки, долгой команды или созвона.
 
-Только стандартная библиотека Python (Tkinter) — никаких pip-пакетов для запуска. Тёмный интерфейс «кофе», кольцо прогресса, всплывающие уведомления, сохранение последних настроек. Интерфейс переключается между **6 языками** (русский, английский, немецкий, испанский, французский, португальский).
+Только стандартная библиотека Python (Tkinter) — никаких pip-пакетов для запуска. Тёмный интерфейс «кофе», кольцо прогресса, всплывающие уведомления, сохранение последних настроек. Интерфейс переключается между **7 языками** (русский, английский, немецкий, испанский, французский, португальский, узбекский).
 
 | Спит | Таймер идёт |
 |---|---|
@@ -35,11 +35,11 @@
 
 ## Язык интерфейса
 
-- Кнопка с названием языка — в правом верхнем углу окна. Клик открывает список: **Русский, English, Deutsch, Español, Français, Português**.
+- Кнопка с названием языка — в правом верхнем углу окна. Клик открывает список: **Русский, English, Deutsch, Español, Français, Português, O'zbekcha**.
 - Язык меняется **сразу, без перезапуска**: перерисовываются все вкладки, подсказки, статусы, ошибки, кнопки, тосты, меню трея и подсказка значка в трее. Введённые значения (время, путь, команда) и текущий режим сохраняются.
 - Выбранный язык запоминается в `settings.json` (ключ `language`) и используется при следующем запуске.
 - При первом запуске язык выбирается по языку системы (Windows — язык интерфейса Windows; macOS — переменные `LC_ALL`, `LC_MESSAGES`, `LANG`, `LANGUAGE`, а если их нет — системный список `AppleLanguages`; Linux — те же переменные). Если язык системы не поддерживается — включается английский.
-- Переменная окружения `TAKE_COFFEE_LANG` (`ru`, `en`, `de`, `es`, `fr`, `pt`) задаёт язык принудительно — удобно для тестов и скриншотов.
+- Переменная окружения `TAKE_COFFEE_LANG` (`ru`, `en`, `de`, `es`, `fr`, `pt`, `uz`) задаёт язык принудительно — удобно для тестов и скриншотов.
 - Даты и время в полях ввода остаются в привычном для русскоязычных виде (`ДД.ММ.ГГГГ ЧЧ:ММ`); подсказка-пример в тексте ошибки на каждом языке своя.
 
 ## Как запустить
@@ -90,9 +90,9 @@ python scripts/smoke_gui.py # короткий GUI-smoke: окно, вкладк
 | GUI-smoke (`scripts/smoke_gui.py`) | ✅ запускается вручную | ❌ не запускается | ⚙️ запускается в GitHub Actions под Xvfb |
 | Сборка в GitHub Actions | ✅ настроена | ✅ настроена | ✅ настроена |
 | Сборка проверена локально | ✅ `TakeCoffee.exe` собран и протестирован | ❌ | ❌ |
-| Запуск вживую (окно, трей, удержание экрана) | ✅ проверено: все режимы, все цели, 6 языков, трей, тосты, один экземпляр, настройки, `--minimized`, тёмный заголовок | ❌ **не проверялось вживую** | ⚙️ окно под Xvfb в CI; на реальном рабочем столе — ❌ не проверялось |
+| Запуск вживую (окно, трей, удержание экрана) | ✅ проверено: все режимы, все цели, 7 языков, трей, тосты, один экземпляр, настройки, `--minimized`, тёмный заголовок | ❌ **не проверялось вживую** | ⚙️ окно под Xvfb в CI; на реальном рабочем столе — ❌ не проверялось |
 
-- **Windows** — основная платформа, проверена вручную: самотест, GUI-тесты всех режимов и целей, переключение всех 6 языков (тексты помещаются в кнопки и карточки), собранный `TakeCoffee.exe` (окно, трей, второй экземпляр, скрытие в трей, `--minimized`, тёмный заголовок).
+- **Windows** — основная платформа, проверена вручную: самотест, GUI-тесты всех режимов и целей, переключение всех 7 языков (тексты помещаются в кнопки и карточки), собранный `TakeCoffee.exe` (окно, трей, второй экземпляр, скрытие в трей, `--minimized`, тёмный заголовок).
 - **macOS** — код написан и собирается в CI; общие части (форматирование, цели, `caffeinate`, `ps`, один экземпляр) проверяются самотестом. Но **вживую на Mac приложение не запускалось**: удержание экрана, Dock и звук не проверены на реальной системе.
 - **Linux** — код написан и собирается в CI; в GitHub Actions под Xvfb запускается короткий GUI-smoke (окно создаётся, вкладки переключаются, таймер стартует и останавливается, язык меняется). Удержание экрана через D-Bus/`systemd-inhibit` на реальном рабочем столе (GNOME/KDE) **не проверялось** — в CI этих сервисов нет, и приложение там честно показывает предупреждение.
 - После пуша загляните во вкладку **Actions**: зелёный статус задания `Build` означает, что самотест, GUI-smoke (Linux) и сборка под вашу ОС прошли; если что-то не так — там будет видно, что именно.
@@ -107,7 +107,7 @@ python scripts/smoke_gui.py # короткий GUI-smoke: окно, вкладк
 - **Linux:** нет трея, закрытие окна завершает работу приложения; удержание экрана работает, только если в системе есть `systemd-inhibit` или D-Bus-инструменты (`gdbus` / `dbus-send`) и поддержка ScreenSaver/SessionManager в рабочем окружении. Если ничего не сработало, приложение честно пишет в окне: «Удержание экрана недоступно: … Экран может погаснуть». Сборка в CI — x86_64 на Ubuntu 22.04 (glibc 2.35+); для ARM или старых дистрибутивов соберите локально.
 - **Уведомления** — собственные всплывающие карточки Tkinter в правом нижнем углу, а не системный центр уведомлений.
 - **Проверка вживую на macOS и на реальном Linux-десктопе не проводилась** (см. «Статус платформ»); Linux проверен только в CI под Xvfb (окно и логика интерфейса), без реального D-Bus/`systemd-inhibit`.
-- **Переводы** — шесть языков; в каждом языке одинаковый набор строк (это проверяет самотест). Русский и английский вычитаны, немецкий/испанский/французский/португальский — рабочие переводы, возможны неуклюжие формулировки. Формат даты в полях ввода везде `ДД.ММ.ГГГГ ЧЧ:ММ`.
+- **Переводы** — семь языков; в каждом языке одинаковый набор строк (это проверяет самотест). Русский и английский вычитаны, немецкий/испанский/французский/португальский/узбекский — рабочие переводы, возможны неуклюжие формулировки (узбекский — латиницей). Формат даты в полях ввода везде `ДД.ММ.ГГГГ ЧЧ:ММ`.
 
 ## Структура репозитория
 
@@ -121,7 +121,7 @@ python scripts/smoke_gui.py # короткий GUI-smoke: окно, вкладк
 │   ├── app.py                   # окно: вкладки, кольцо, статус, тосты, выбор языка, настройки
 │   ├── core.py                  # форматирование, разбор полей, цели (тексты через i18n)
 │   ├── i18n.py                  # выбор языка, определение языка системы, t(key, **kwargs)
-│   ├── locales/                 # словари переводов: ru, en, de, es, fr, pt
+│   ├── locales/                 # словари переводов: ru, en, de, es, fr, pt, uz
 │   ├── widgets.py               # RoundButton, скруглённые фигуры и градиенты
 │   ├── theme.py                 # палитра и шрифты
 │   ├── settings.py              # чтение/запись settings.json (включая language)
@@ -161,13 +161,13 @@ python scripts/build.py
 
 ## English (short)
 
-**Take Coffee** keeps your screen and computer awake while a timer, a date, a goal (file / folder of downloads / process / command) or "forever" mode is active. Pure Python standard library (Tkinter); dark coffee theme; tray icon on Windows, Dock behaviour on macOS. The interface is available in **6 languages** — Русский, English, Deutsch, Español, Français, Português.
+**Take Coffee** keeps your screen and computer awake while a timer, a date, a goal (file / folder of downloads / process / command) or "forever" mode is active. Pure Python standard library (Tkinter); dark coffee theme; tray icon on Windows, Dock behaviour on macOS. The interface is available in **7 languages** — Русский, English, Deutsch, Español, Français, Português, O'zbekcha.
 
-- **Language:** click the language button in the top-right corner of the window to switch instantly (no restart, your current inputs stay). On first launch the app picks your system language, falling back to English; the choice is saved in `settings.json` (`language`). Force a language with `TAKE_COFFEE_LANG=en` (or `ru`, `de`, `es`, `fr`, `pt`).
+- **Language:** click the language button in the top-right corner of the window to switch instantly (no restart, your current inputs stay). On first launch the app picks your system language, falling back to English; the choice is saved in `settings.json` (`language`). Force a language with `TAKE_COFFEE_LANG=en` (or `ru`, `de`, `es`, `fr`, `pt`, `uz`).
 - **Run from source:** `python main.py` (Python 3.9+ with Tkinter). `python scripts/smoke_gui.py` runs a short GUI smoke test.
 - **Download builds:** see Releases — `TakeCoffee.exe` (Windows), `TakeCoffee-macOS.zip` (macOS, unsigned: right-click → Open the first time), `take-coffee-linux-x86_64.tar.gz` (Linux, run `./take-coffee`).
 - **Build locally:** `pip install -r requirements-dev.txt && python scripts/build.py`.
-- **Platform status, honestly:** Windows is tested end-to-end (selftest, GUI, all 6 languages, built exe). macOS and Linux code is written, builds and passes the selftest in GitHub Actions; Linux also runs a GUI smoke test under Xvfb in CI, but neither has been **run live on a real desktop** by the author. macOS live behaviour (caffeinate, Dock, sound) and Linux screen-hold via real GNOME/KDE D-Bus or `systemd-inhibit` remain unverified. On Linux the screen is kept awake via GNOME/KDE/XFCE D-Bus inhibitors and `systemd-inhibit`; closing the window quits the app (no tray).
+- **Platform status, honestly:** Windows is tested end-to-end (selftest, GUI, all 7 languages, built exe). macOS and Linux code is written, builds and passes the selftest in GitHub Actions; Linux also runs a GUI smoke test under Xvfb in CI, but neither has been **run live on a real desktop** by the author. macOS live behaviour (caffeinate, Dock, sound) and Linux screen-hold via real GNOME/KDE D-Bus or `systemd-inhibit` remain unverified. On Linux the screen is kept awake via GNOME/KDE/XFCE D-Bus inhibitors and `systemd-inhibit`; closing the window quits the app (no tray).
 - **Not implemented:** autostart, forced screen-off, macOS menu-bar icon, signed/notarized macOS builds, Linux ARM builds.
 
 MIT License.

@@ -5,7 +5,7 @@ import os
 import re
 import sys
 
-from .locales import de, en, es, fr, pt, ru
+from .locales import de, en, es, fr, pt, ru, uz
 
 # Порядок в меню выбора языка; названия языков пишем на них самих.
 LANGUAGES: tuple[tuple[str, str], ...] = (
@@ -15,6 +15,7 @@ LANGUAGES: tuple[tuple[str, str], ...] = (
     ("es", "Español"),
     ("fr", "Français"),
     ("pt", "Português"),
+    ("uz", "O'zbekcha"),
 )
 
 TRANSLATIONS: dict[str, dict[str, str]] = {
@@ -24,13 +25,14 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
     "es": es.STRINGS,
     "fr": fr.STRINGS,
     "pt": pt.STRINGS,
+    "uz": uz.STRINGS,
 }
 
 DEFAULT_LANG = "en"
 _LANG = "ru"
 
 # Коды языков Windows (LANGID & 0x3FF) -> наш код.
-_WIN_LANG_IDS = {0x19: "ru", 0x22: "ru", 0x07: "de", 0x0A: "es", 0x0C: "fr", 0x16: "pt", 0x09: "en"}
+_WIN_LANG_IDS = {0x19: "ru", 0x22: "ru", 0x43: "uz", 0x07: "de", 0x0A: "es", 0x0C: "fr", 0x16: "pt", 0x09: "en"}
 
 
 def available_languages() -> tuple[tuple[str, str], ...]:
