@@ -142,40 +142,6 @@ python scripts/build.py
 
 Иконки пересоздаются командой `python scripts/make_icons.py` (обычно не нужно — готовые лежат в `assets/`).
 
-## Публикация на GitHub
-
-Репозиторий уже инициализирован локально: ветка `main`, первый коммит и тег `v2.0.0`. Осталось подключить его к GitHub:
-
-1. Создайте на GitHub **пустой** репозиторий (без README, `.gitignore` и лицензии), например `take-coffee`.
-2. В папке проекта выполните:
-
-   ```bash
-   git remote add origin https://github.com/ВАШ_ЛОГИН/take-coffee.git
-   git push -u origin main --tags
-   ```
-
-   При первом пуше Git предложит войти в GitHub (окно Git Credential Manager).
-
-Что произойдёт дальше:
-
-- вкладка **Actions** запустит `Build`: самотест на Windows/macOS/Linux → сборка трёх файлов → релиз;
-- из ветки `main` обновляется предрелиз **`latest-build`** — готовые файлы всегда лежат в Releases;
-- тег **`v2.0.0`** создаёт обычный релиз **Take Coffee 2.0.0** с файлами `TakeCoffee.exe`, `TakeCoffee-macOS.zip`, `take-coffee-linux-x86_64.tar.gz`.
-
-Если пуш уже был без тега или вы пользуетесь GitHub Desktop (он не всегда отправляет теги), опубликуйте релиз вручную: вкладка **Actions** → «Build» должна быть зелёной, затем **Releases → Draft a new release → Choose a tag → v2.0.0 → Create new tag on publish → Publish release** — или выполните `git push origin --tags`.
-
-Новая версия: поменяйте `__version__` в `take_coffee/__init__.py`, закоммитьте, затем `git tag v2.1.0 && git push origin main --tags`.
-
-## Проверки
-
-```bash
-python main.py --selftest
-```
-
-Самотест проверяет форматирование и разбор дат/таймера, все четыре цели на реальных файлах и процессах (файл, папка с `.crdownload`, процесс, команда + отмена команды), сборку команд для macOS/Linux (caffeinate, D-Bus, ps, /proc) и включение/выключение удержания экрана. В GitHub Actions он запускается на всех трёх ОС.
-
----
-
 ## English (short)
 
 **Take Coffee** keeps your screen and computer awake while a timer, a date, a goal (file / folder of downloads / process / command) or "forever" mode is active. Pure Python standard library (Tkinter); dark coffee theme; tray icon on Windows, Dock behaviour on macOS.
