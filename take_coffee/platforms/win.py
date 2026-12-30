@@ -9,22 +9,17 @@ import tkinter as tk
 from ctypes import wintypes
 
 from .. import APP_NAME
+from ..i18n import t
 from ..paths import resource_path
 from .base import set_photo_icon
 
+PLATFORM = "win"
 IS_WINDOWS = True
 IS_MACOS = False
 IS_LINUX = False
 TRAY_NATIVE = True
-HIDE_NAME: str | None = "трее"
 CLOSE_HIDES = True
-HIDE_HINT = "Закройте окно — Take Coffee останется в трее и продолжит работу"
-HIDE_OPEN_HINT = "Нажмите на значок чашки в трее, чтобы открыть окно или выйти."
-STOP_HINT = "Нажмите «Остановить» в окне или в меню значка Take Coffee в трее."
 OS_LABEL = "Windows"
-PROCESS_EXAMPLE = "chrome.exe, steam.exe"
-PROCESS_INPUT_EXAMPLE = "chrome.exe"
-COMMAND_EXAMPLE = "ping -n 3600 127.0.0.1"
 
 # ---------------------------------------------------------------- Win32
 user32 = ctypes.WinDLL("user32", use_last_error=True)
@@ -299,10 +294,10 @@ class TrayIcon(threading.Thread):
             return
         with self._lock:
             active = self._active
-        user32.AppendMenuW(menu, MF_STRING, CMD_OPEN, f"Открыть {APP_NAME}")
-        user32.AppendMenuW(menu, MF_STRING | (0 if active else MF_GRAYED), CMD_STOP, "Остановить режим")
+        user32.AppendMenuW(menu, MF_STRING, CMD_OPEN, t("tray.menu.open"))
+        user32.AppendMenuW(menu, MF_STRING | (0 if active else MF_GRAYED), CMD_STOP, t("tray.menu.stop"))
         user32.AppendMenuW(menu, MF_SEPARATOR, 0, None)
-        user32.AppendMenuW(menu, MF_STRING, CMD_QUIT, "Выход")
+        user32.AppendMenuW(menu, MF_STRING, CMD_QUIT, t("tray.menu.quit"))
         user32.SetMenuDefaultItem(menu, CMD_OPEN, 0)
         pt = wintypes.POINT()
         user32.GetCursorPos(ctypes.byref(pt))
@@ -431,9 +426,9 @@ def apply_window_style(root, retries: int = 0) -> None:
         if hr != 0:
             retry()  # окно ещё не готово — попробуем чуть позже
             return
-        caption = ctypes.c_uint(0x000C1016)  # COLORREF фона #16100C
+        caption = ctypes.c_uint(0x000A0C0F)  # COLORREF фона #0F0C0A
         dwmapi.DwmSetWindowAttribute(hwnd, 35, ctypes.byref(caption), ctypes.sizeof(caption))
-        caption_text = ctypes.c_uint(0x00D9E7F3)  # COLORREF текста #F3E7D9
+        caption_text = ctypes.c_uint(0x00E6EEF6)  # COLORREF текста #F6EEE6
         dwmapi.DwmSetWindowAttribute(hwnd, 36, ctypes.byref(caption_text), ctypes.sizeof(caption_text))
     except Exception:
         retry()
@@ -470,7 +465,7 @@ class SingleInstance:
         if hwnd:
             user32.PostMessageW(hwnd, user32.RegisterWindowMessageW(SHOW_MSG_NAME), 0, 0)
         else:
-            user32.MessageBoxW(None, f"{APP_NAME} уже запущен — его значок чашки в трее.", APP_NAME, 0x40)
+            user32.MessageBoxW(None, t("msg.already_running", app=APP_NAME), APP_NAME, 0x40)
 
     def poll(self, on_show) -> None:
         pass  # показ окна уже приходит через очередь команд трея

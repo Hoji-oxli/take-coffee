@@ -1,4 +1,4 @@
-"""Окно Take Coffee (Tkinter): вкладки режимов, кольцо прогресса, статус, тосты и уведомления."""
+"""Окно Take Coffee (Tkinter): вкладки режимов, кольцо прогресса, статус, тосты, язык интерфейса."""
 from __future__ import annotations
 
 import os
@@ -6,6 +6,7 @@ import queue
 import time
 import tkinter as tk
 from datetime import datetime, timedelta
+from tkinter import font as tkfont
 from tkinter import ttk
 
 from . import APP_NAME, platforms
@@ -19,41 +20,46 @@ from .core import (
     parse_date_fields,
     parse_timer_fields,
 )
+from .i18n import available_languages, detect_lang, get_lang, set_lang, t
 from .paths import resource_path
 from .settings import load_settings, save_settings
 from .theme import (
     ACCENT,
     ACCENT_FG,
-    ACCENT_HOVER,
+    BADGE_AWAKE_BG,
+    BADGE_SLEEP_BG,
     BG,
     BTN,
     BTN_HOVER,
+    BTN_TEXT,
     CARD,
     CARD_LINE,
     CONS,
     DIM,
     EMO,
     FAINT,
-    GOAL_TABS,
     GREEN,
     INPUT,
-    MODE_TABS,
+    PRIMARY,
+    PRIMARY_HOVER,
     RED,
     SEG,
     STOP,
     STOP_FG,
     STOP_HOVER,
+    TAB_ACTIVE,
+    TAB_ACTIVE_DISABLED,
+    TAB_ACTIVE_DISABLED_FG,
+    TAB_IDLE,
     TEXT,
     TEXT_MUTED,
+    TOAST_BG,
     TRACK,
 )
 from .widgets import RoundButton, fill_round_rect
 
-GOAL_HINTS = {
-    "file": "Файл: ждём, пока он появится и перестанет расти. Папка: ждём, пока в ней закончатся загрузки (.crdownload, .part и т. п.).",
-    "process": f"Экран не погаснет, пока процесс запущен; как только он завершится — можно спать. Например: {platforms.PROCESS_EXAMPLE}.",
-    "command": f"Команда выполняется скрыто, экран бодрствует до её завершения. Пример: {platforms.COMMAND_EXAMPLE}",
-}
+MODE_KEYS = ("date", "timer", "goal", "forever")
+GOAL_KEYS = ("file", "process", "command")
 
 
 class TakeCoffeeApp:
@@ -64,17 +70,20 @@ class TakeCoffeeApp:
         self.cfg = load_settings()
         self.keep = platforms.KeepAwake()
 
+        saved_lang = str(self.cfg.get("language", "")).strip().lower()
+        set_lang(saved_lang if saved_lang in dict(available_languages()) else detect_lang())
+
         self.S = max(1.0, root.winfo_fpixels("1i") / 96.0)
-        # не даём окну вылезти за экран на маленьких дисплеях с масштабированием
-        fit = max(1.0, (root.winfo_screenheight() - self.px(86)) / 660.0)
+        # не даём окну вылезти за экран на маленьких дисплеях с масштабированием (окно ≈ 786 px при S=1)
+        fit = max(0.85, root.winfo_screenheight() * 0.95 / 820.0)
         self.S = min(self.S, fit)
 
         self.phase = "idle"  # idle | running | finished
         self.tab = str(self.cfg.get("mode", "timer"))
-        if self.tab not in dict(MODE_TABS):
+        if self.tab not in MODE_KEYS:
             self.tab = "timer"
         self.goal_type = str(self.cfg.get("goal_type", "file"))
-        if self.goal_type not in dict(GOAL_TABS):
+        if self.goal_type not in GOAL_KEYS:
             self.goal_type = "file"
         self.mode = None
         self.deadline = 0.0
@@ -89,13 +98,14 @@ class TakeCoffeeApp:
         self._last_detail = None
         self._toast = None
         self._toast_after = None
+        self._lang_menu = None
         self._after_tick = None
         self._after_events = None
         self._after_unpin = None
         self._closed = False
 
         self._build()
-        self._apply_cfg()
+        self._apply_cfg(self.cfg)
         self._show_panel()
         self._render_status()
         self._update_primary()
@@ -107,6 +117,15 @@ class TakeCoffeeApp:
     def px(self, value: float) -> int:
         return max(1, int(round(value * self.S)))
 
+    def _measure(self, text: str, font) -> int:
+        try:
+            return tkfont.Font(root=self.root, font=font).measure(text)
+        except Exception:
+            return len(text) * self.px(7)
+
+    def _platform_hint(self, name: str, **kw) -> str:
+        return t(f"hint.{platforms.PLATFORM}.{name}", **kw)
+
     # ------------------------------------------------------------ сборка окна
     def _build(self):
         px = self.px
@@ -115,33 +134,42 @@ class TakeCoffeeApp:
         root.configure(bg=BG)
         root.resizable(False, False)
 
-        W = px(460)
+        W = px(464)
         self.W = W
-        wrap = tk.Frame(root, bg=BG, padx=px(24), pady=px(14))
+        wrap = tk.Frame(root, bg=BG, padx=px(24), pady=px(16))
+        self.wrap = wrap
         wrap.pack(fill="both", expand=True)
         content_w = W - 2 * px(24)
         self.content_w = content_w
 
-        # шапка
+        # шапка: логотип, название, кнопка выбора языка
         head = tk.Frame(wrap, bg=BG)
         head.pack(fill="x")
         self._logo = None
         try:
             self._logo = tk.PhotoImage(file=resource_path("assets/logo_44.png"))
-            tk.Label(head, image=self._logo, bg=BG).pack(side="left", padx=(0, px(10)))
+            tk.Label(head, image=self._logo, bg=BG).pack(side="left", padx=(0, px(11)))
         except Exception:
             pass
         tcol = tk.Frame(head, bg=BG)
         tcol.pack(side="left", fill="y")
-        tk.Label(tcol, text=APP_NAME, bg=BG, fg=TEXT, font=(SEG, 18, "bold")).pack(anchor="w")
-        tk.Label(tcol, text="не даёт экрану погаснуть", bg=BG, fg=FAINT, font=(SEG, 9)).pack(anchor="w")
-        self.badge = tk.Canvas(head, width=px(112), height=px(28), bg=BG, highlightthickness=0, bd=0)
-        self.badge.pack(side="right", padx=(0, px(2)), pady=(px(8), 0))
+        tk.Label(tcol, text=APP_NAME, bg=BG, fg=TEXT, font=(SEG, 19, "bold")).pack(anchor="w")
+        tk.Label(tcol, text=t("app.subtitle"), bg=BG, fg=FAINT, font=(SEG, 9)).pack(anchor="w")
+        lang_text = self._lang_button_text()
+        lang_font = (SEG, 9, "bold")
+        lang_w = max(px(74), self._measure(lang_text, lang_font) + px(24))
+        self.lang_btn = RoundButton(head, lang_text, command=self._open_lang_menu, width=lang_w, height=px(30),
+                                    radius=px(15), bg=BG, fill=BTN, hover=BTN_HOVER, fg=TEXT_MUTED, font=lang_font)
+        self.lang_btn.pack(side="right", anchor="n", pady=(px(5), 0))
+
+        # плашка статуса над кольцом
+        self.badge = tk.Canvas(wrap, width=px(132), height=px(28), bg=BG, highlightthickness=0, bd=0)
+        self.badge.pack(pady=(px(8), px(2)))
 
         # кольцо прогресса
         self.ring_size = px(184)
         self.ring = tk.Canvas(wrap, width=self.ring_size, height=self.ring_size, bg=BG, highlightthickness=0, bd=0)
-        self.ring.pack(pady=(px(4), 0))
+        self.ring.pack(pady=(0, px(2)))
         self._cup_img = None
         try:
             self._cup_img = tk.PhotoImage(file=resource_path("assets/cup_plain.png"))
@@ -151,39 +179,45 @@ class TakeCoffeeApp:
         self.title_var = tk.StringVar()
         self.detail_var = tk.StringVar()
         self.msg_var = tk.StringVar()
-        tk.Label(wrap, textvariable=self.title_var, bg=BG, fg=TEXT, font=(SEG, 13, "bold")).pack(pady=(px(3), 0))
+        tk.Label(wrap, textvariable=self.title_var, bg=BG, fg=TEXT, font=(SEG, 13, "bold")).pack(pady=(px(4), 0))
         self.title_lbl = wrap.winfo_children()[-1]
-        holder = tk.Frame(wrap, bg=BG, height=px(34))
+        holder = tk.Frame(wrap, bg=BG, height=px(36))
         holder.pack(fill="x", pady=(px(1), 0))
         holder.pack_propagate(False)
         tk.Label(holder, textvariable=self.detail_var, bg=BG, fg=DIM, font=(SEG, 9),
-                 wraplength=content_w - px(10), justify="center").pack(expand=True)
+                 wraplength=content_w - px(8), justify="center").pack(expand=True)
 
-        # вкладки режимов
+        # вкладки режимов (сегментированный переключатель)
         tabs = tk.Frame(wrap, bg=BG)
-        tabs.pack(fill="x", pady=(px(8), px(6)))
+        tabs.pack(fill="x", pady=(px(10), px(8)))
         self.tabs = {}
-        gap = px(8)
+        gap = px(6)
         base = (content_w - 3 * gap) // 4
         rest = content_w - 3 * gap - base * 4
         widths = [base + (1 if i < rest else 0) for i in range(4)]
-        for i, (key, label) in enumerate(MODE_TABS):
-            btn = RoundButton(tabs, label, command=lambda k=key: self.select_tab(k), width=widths[i], height=px(36),
-                              radius=px(12), bg=BG, fill=CARD, hover="#30231A", fg="#B7A698", font=(SEG, 10, "bold"))
+        for i, key in enumerate(MODE_KEYS):
+            btn = RoundButton(tabs, t(f"tab.{key}"), command=lambda k=key: self.select_tab(k), width=widths[i],
+                              height=px(38), radius=px(13), bg=BG, fill=CARD, hover=BTN_HOVER, fg=TAB_IDLE,
+                              font=(SEG, 9, "bold"))
             btn.pack(side="left", padx=(0 if i == 0 else gap, 0))
             self.tabs[key] = btn
 
-        # карточка с панелями
-        card_h = px(160)
-        card = tk.Frame(wrap, bg=CARD, highlightthickness=px(1), highlightbackground=CARD_LINE,
-                        highlightcolor=CARD_LINE, height=card_h)
-        card.pack(fill="x")
-        card.pack_propagate(False)
-        inner_w = content_w - 2 * px(16) - 2 * px(1)
+        # карточка с панелями (скруглённая)
+        card_h = px(178)
+        card = tk.Canvas(wrap, width=content_w, height=card_h, bg=BG, highlightthickness=0, bd=0)
+        card.pack()
+        self.card = card
+        radius = px(18)
+        fill_round_rect(card, 0, 0, content_w - 1, card_h - 1, radius, CARD_LINE)
+        fill_round_rect(card, px(1), px(1), content_w - 1 - px(1), card_h - 1 - px(1), radius - px(1), CARD)
+        holder_frame = tk.Frame(card, bg=CARD)
+        card.create_window(px(1), px(1), anchor="nw", width=content_w - 2 * px(1), height=card_h - 2 * px(1),
+                           window=holder_frame)
+        inner_w = content_w - 2 * px(1) - 2 * px(16)
         self.inner_w = inner_w
         self.panels = {}
-        for key in ("date", "timer", "goal", "forever"):
-            frame = tk.Frame(card, bg=CARD, padx=px(16), pady=px(12))
+        for key in MODE_KEYS:
+            frame = tk.Frame(holder_frame, bg=CARD, padx=px(16), pady=px(12))
             frame.place(x=0, y=0, relwidth=1, relheight=1)
             self.panels[key] = frame
         self._build_date_panel(self.panels["date"], px, inner_w)
@@ -192,21 +226,21 @@ class TakeCoffeeApp:
         self._build_forever_panel(self.panels["forever"], px, inner_w)
 
         # строка подсказки / ошибки
-        mholder = tk.Frame(wrap, bg=BG, height=px(30))
-        mholder.pack(fill="x", pady=(px(4), px(5)))
+        mholder = tk.Frame(wrap, bg=BG, height=px(32))
+        mholder.pack(fill="x", pady=(px(6), px(5)))
         mholder.pack_propagate(False)
         self.msg_lbl = tk.Label(mholder, textvariable=self.msg_var, bg=BG, fg=FAINT, font=(SEG, 9),
                                 wraplength=content_w, justify="center")
         self.msg_lbl.pack(expand=True)
 
-        # главная кнопка
-        self.primary_btn = RoundButton(wrap, "Разбудить экран", command=self._primary, width=content_w, height=px(52),
-                                       radius=px(17), bg=BG, fill=ACCENT, hover=ACCENT_HOVER, fg=ACCENT_FG,
+        # главная кнопка (с мягким градиентом)
+        self.primary_btn = RoundButton(wrap, t("btn.wake"), command=self._primary, width=content_w, height=px(54),
+                                       radius=px(18), bg=BG, fill=PRIMARY, hover=PRIMARY_HOVER, fg=ACCENT_FG,
                                        font=(SEG, 12, "bold"))
         self.primary_btn.pack()
 
-        tk.Label(wrap, text=platforms.HIDE_HINT, bg=BG, fg=FAINT,
-                 font=(SEG, 8)).pack(pady=(px(8), 0))
+        tk.Label(wrap, text=self._platform_hint("hide"), bg=BG, fg=FAINT,
+                 font=(SEG, 8)).pack(pady=(px(10), 0))
 
         root.update_idletasks()
         h = root.winfo_reqheight()
@@ -215,12 +249,64 @@ class TakeCoffeeApp:
         y = max(0, (sh - h) // 2 - px(8))
         root.geometry(f"+{x}+{y}")
 
+    # ------------------------------------------------------------ язык интерфейса
+    @staticmethod
+    def _lang_button_text() -> str:
+        names = dict(available_languages())
+        return f"{names.get(get_lang(), get_lang())} ▾"
+
+    def _open_lang_menu(self):
+        menu = tk.Menu(self.root, tearoff=0, bg=CARD, fg=TEXT, activebackground=BTN_HOVER,
+                       activeforeground=ACCENT, bd=0, relief="flat", activeborderwidth=0, font=(SEG, 10))
+        current = get_lang()
+        for code, name in available_languages():
+            label = ("✓  " if code == current else "     ") + name
+            menu.add_command(label=label, command=lambda c=code: self.set_language(c))
+        self._lang_menu = menu
+        try:
+            x = self.lang_btn.winfo_rootx()
+            y = self.lang_btn.winfo_rooty() + self.lang_btn.winfo_height() + self.px(4)
+            menu.tk_popup(x, y)
+        finally:
+            try:
+                menu.grab_release()
+            except tk.TclError:
+                pass
+
+    def set_language(self, code: str):
+        """Меняет язык на лету: пересобирает окно, сохраняя режим и введённые значения."""
+        if code not in dict(available_languages()) or code == get_lang():
+            return
+        form = self._collect_cfg()
+        self._close_toast()
+        set_lang(code)
+        self._rebuild(form)
+
+    def _rebuild(self, form: dict):
+        try:
+            self.wrap.destroy()
+        except Exception:
+            pass
+        self._toast = None
+        self._toast_after = None
+        self._lang_menu = None
+        self._build()
+        self._apply_cfg(form, strict=True)
+        self._show_panel()
+        self._render_status()
+        self._update_primary()
+        self._ring_dirty = True
+        self._draw_ring()
+        self._update_tray()
+        self.root.bind("<Return>", lambda _e: self._primary())
+        save_settings(self._collect_cfg())
+
     # ------------------------------------------------------------ панели
     def _spin(self, parent, var, lo, hi, width, fmt="%02.0f"):
         return tk.Spinbox(parent, from_=lo, to=hi, width=width, textvariable=var, justify="center", wrap=True,
                           format=fmt, bg=INPUT, fg=TEXT, buttonbackground=BTN, insertbackground=TEXT, relief="flat",
-                          bd=0, highlightthickness=0, disabledbackground=INPUT, disabledforeground=FAINT,
-                          font=(CONS, 15, "bold"))
+                          bd=0, highlightthickness=self.px(1), highlightbackground=CARD_LINE, highlightcolor=CARD_LINE,
+                          disabledbackground=INPUT, disabledforeground=FAINT, font=(CONS, 15, "bold"))
 
     def _entry(self, parent, var):
         return tk.Entry(parent, textvariable=var, bg=INPUT, fg=TEXT, insertbackground=ACCENT, relief="flat", bd=0,
@@ -228,8 +314,8 @@ class TakeCoffeeApp:
                         disabledbackground=INPUT, disabledforeground=DIM, font=(SEG, 10))
 
     def _chip(self, parent, text, command, width):
-        return RoundButton(parent, text, command=command, width=width, height=self.px(32), radius=self.px(10),
-                           bg=CARD, fill=BTN, hover=BTN_HOVER, fg="#EADCCE", font=(SEG, 9, "bold"))
+        return RoundButton(parent, text, command=command, width=width, height=self.px(32), radius=self.px(11),
+                           bg=CARD, fill=BTN, hover=BTN_HOVER, fg=BTN_TEXT, font=(SEG, 9, "bold"))
 
     def _chips_row(self, parent, specs, count):
         px = self.px
@@ -239,10 +325,11 @@ class TakeCoffeeApp:
         base = (self.inner_w - (count - 1) * gap) // count
         rest = self.inner_w - (count - 1) * gap - base * count
         buttons = {}
-        for i, (text, value) in enumerate(specs):
+        for i, (text_key, value) in enumerate(specs):
+            text = t(text_key)
             btn = self._chip(row, text, lambda v=value: self._chip_clicked(value=v), base + (1 if i < rest else 0))
             btn.pack(side="left", padx=(0 if i == 0 else gap, 0))
-            buttons[text] = btn
+            buttons[text_key] = btn
         return buttons
 
     def _chip_clicked(self, value):
@@ -271,7 +358,7 @@ class TakeCoffeeApp:
         self.v_date["M"].set(f"{target.minute:02d}")
 
     def _build_date_panel(self, f, px, inner_w):
-        tk.Label(f, text="РАЗБУДИТЬ ДО", bg=CARD, fg=FAINT, font=(SEG, 8, "bold")).pack(anchor="w")
+        tk.Label(f, text=t("date.heading"), bg=CARD, fg=FAINT, font=(SEG, 8, "bold")).pack(anchor="w")
         row = tk.Frame(f, bg=CARD)
         row.pack(anchor="w", pady=(px(11), 0))
         now = datetime.now() + timedelta(hours=1)
@@ -294,35 +381,36 @@ class TakeCoffeeApp:
         self._spin(row, self.v_date["H"], 0, 23, 2).pack(side="left", ipady=px(5))
         tk.Label(row, text=":", bg=CARD, fg=DIM, font=lbl_font).pack(side="left")
         self._spin(row, self.v_date["M"], 0, 59, 2).pack(side="left", ipady=px(5))
-        self._chips_row(f, [("+1 час", ("shift", 1)), ("+3 часа", ("shift", 3)),
-                            ("До 22:00", ("at", "22:00")), ("До 07:00", ("at", "07:00"))], 4)
+        self._chips_row(f, [("chip.plus1h", ("shift", 1)), ("chip.plus3h", ("shift", 3)),
+                            ("chip.until2200", ("at", "22:00")), ("chip.until0700", ("at", "07:00"))], 4)
 
     def _build_timer_panel(self, f, px, inner_w):
-        tk.Label(f, text="ДЛИТЕЛЬНОСТЬ", bg=CARD, fg=FAINT, font=(SEG, 8, "bold")).pack(anchor="w")
+        tk.Label(f, text=t("timer.heading"), bg=CARD, fg=FAINT, font=(SEG, 8, "bold")).pack(anchor="w")
         row = tk.Frame(f, bg=CARD)
         row.pack(anchor="w", pady=(px(11), 0))
         self.v_th = tk.StringVar(value="0")
         self.v_tm = tk.StringVar(value="30")
         self._spin(row, self.v_th, 0, 99, 3).pack(side="left", ipady=px(5))
-        tk.Label(row, text=" ч", bg=CARD, fg=DIM, font=(SEG, 11)).pack(side="left")
+        tk.Label(row, text=t("unit.hours_suffix"), bg=CARD, fg=DIM, font=(SEG, 11)).pack(side="left")
         tk.Frame(row, bg=CARD, width=px(14), height=1).pack(side="left")
         self._spin(row, self.v_tm, 0, 59, 3).pack(side="left", ipady=px(5))
-        tk.Label(row, text=" мин", bg=CARD, fg=DIM, font=(SEG, 11)).pack(side="left")
-        self._chips_row(f, [("15 мин", ("timer", 15)), ("30 мин", ("timer", 30)), ("1 час", ("timer", 60)),
-                            ("2 часа", ("timer", 120)), ("4 часа", ("timer", 240))], 5)
+        tk.Label(row, text=t("unit.minutes_suffix"), bg=CARD, fg=DIM, font=(SEG, 11)).pack(side="left")
+        self._chips_row(f, [("chip.min15", ("timer", 15)), ("chip.min30", ("timer", 30)),
+                            ("chip.hour1", ("timer", 60)), ("chip.hours2", ("timer", 120)),
+                            ("chip.hours4", ("timer", 240))], 5)
 
     def _build_goal_panel(self, f, px, inner_w):
-        tk.Label(f, text="ЧЕГО ЖДЁМ", bg=CARD, fg=FAINT, font=(SEG, 8, "bold")).pack(anchor="w")
+        tk.Label(f, text=t("goal.heading"), bg=CARD, fg=FAINT, font=(SEG, 8, "bold")).pack(anchor="w")
         srow = tk.Frame(f, bg=CARD)
         srow.pack(fill="x", pady=(px(8), px(9)))
         gap = px(6)
         base = (inner_w - 2 * gap) // 3
         rest = inner_w - 2 * gap - base * 3
         self.goal_tabs = {}
-        for i, (key, label) in enumerate(GOAL_TABS):
-            btn = RoundButton(srow, label, command=lambda k=key: self._select_goal_type(k), width=base + (1 if i < rest else 0),
-                              height=px(30), radius=px(10), bg=CARD, fill=BTN, hover=BTN_HOVER, fg="#C9B8A9",
-                              font=(SEG, 9, "bold"))
+        for i, key in enumerate(GOAL_KEYS):
+            btn = RoundButton(srow, t(f"goal_tab.{key}"), command=lambda k=key: self._select_goal_type(k),
+                              width=base + (1 if i < rest else 0), height=px(32), radius=px(11), bg=CARD,
+                              fill=BTN, hover=BTN_HOVER, fg=TAB_IDLE, font=(SEG, 9, "bold"))
             btn.pack(side="left", padx=(0 if i == 0 else gap, 0))
             self.goal_tabs[key] = btn
 
@@ -330,7 +418,7 @@ class TakeCoffeeApp:
         area.pack(fill="x")
         area.pack_propagate(False)
         self.goal_areas = {}
-        for key in ("file", "process", "command"):
+        for key in GOAL_KEYS:
             self.goal_areas[key] = tk.Frame(area, bg=CARD)
             self.goal_areas[key].place(x=0, y=0, relwidth=1, relheight=1)
 
@@ -338,9 +426,12 @@ class TakeCoffeeApp:
         a = self.goal_areas["file"]
         self.v_gpath = tk.StringVar()
         self._entry(a, self.v_gpath).pack(side="left", fill="x", expand=True, ipady=px(6))
-        small = dict(height=px(32), radius=px(10), bg=CARD, fill=BTN, hover=BTN_HOVER, fg="#EADCCE", font=(SEG, 9, "bold"))
-        RoundButton(a, "Файл…", command=self._pick_file, width=px(58), **small).pack(side="left", padx=(px(6), 0))
-        RoundButton(a, "Папка…", command=self._pick_folder, width=px(70), **small).pack(side="left", padx=(px(6), 0))
+        small_font = (SEG, 9, "bold")
+        small = dict(height=px(34), radius=px(11), bg=CARD, fill=BTN, hover=BTN_HOVER, fg=BTN_TEXT, font=small_font)
+        for text_key, command in (("goal.pick_file", self._pick_file), ("goal.pick_folder", self._pick_folder)):
+            label = t(text_key)
+            btn_w = max(px(58), self._measure(label, small_font) + px(22))
+            RoundButton(a, label, command=command, width=btn_w, **small).pack(side="left", padx=(px(6), 0))
 
         # процесс
         a = self.goal_areas["process"]
@@ -382,12 +473,19 @@ class TakeCoffeeApp:
         tk.Label(f, textvariable=self.goal_hint_var, bg=CARD, fg=FAINT, font=(SEG, 9), wraplength=inner_w,
                  justify="left", anchor="w").pack(fill="x", pady=(px(8), 0))
 
+    def _goal_hints(self) -> dict:
+        return {
+            "file": t("goal.hint.file"),
+            "process": t("goal.hint.process", example=self._platform_hint("process_example")),
+            "command": t("goal.hint.command", example=self._platform_hint("command_example")),
+        }
+
     def _build_forever_panel(self, f, px, inner_w):
-        tk.Label(f, text="БЕСКОНЕЧНЫЙ РЕЖИМ", bg=CARD, fg=FAINT, font=(SEG, 8, "bold")).pack(anchor="w")
-        tk.Label(f, text="Экран и система будут бодрствовать, пока вы сами не остановите режим.",
-                 bg=CARD, fg=TEXT, font=(SEG, 11, "bold"), wraplength=inner_w, justify="left").pack(anchor="w", pady=(px(14), px(6)))
-        tk.Label(f, text=platforms.STOP_HINT,
-                 bg=CARD, fg=DIM, font=(SEG, 9), wraplength=inner_w, justify="left").pack(anchor="w")
+        tk.Label(f, text=t("forever.heading"), bg=CARD, fg=FAINT, font=(SEG, 8, "bold")).pack(anchor="w")
+        tk.Label(f, text=t("forever.title"), bg=CARD, fg=TEXT, font=(SEG, 11, "bold"), wraplength=inner_w,
+                 justify="left").pack(anchor="w", pady=(px(14), px(6)))
+        tk.Label(f, text=self._platform_hint("stop"), bg=CARD, fg=DIM, font=(SEG, 9), wraplength=inner_w,
+                 justify="left").pack(anchor="w")
 
     # ------------------------------------------------------------ данные форм
     def _proc_values(self):
@@ -404,20 +502,19 @@ class TakeCoffeeApp:
 
     def _pick_file(self):
         from tkinter import filedialog
-        path = filedialog.askopenfilename(parent=self.root, title="Файл, который ждём")
+        path = filedialog.askopenfilename(parent=self.root, title=t("dialog.pick_file"))
         if path:
             self.v_gpath.set(os.path.normpath(path))
             self._set_msg(self._hint())
 
     def _pick_folder(self):
         from tkinter import filedialog
-        path = filedialog.askdirectory(parent=self.root, title="Папка с загрузками", mustexist=True)
+        path = filedialog.askdirectory(parent=self.root, title=t("dialog.pick_folder"), mustexist=True)
         if path:
             self.v_gpath.set(os.path.normpath(path))
             self._set_msg(self._hint())
 
-    def _apply_cfg(self):
-        c = self.cfg
+    def _apply_cfg(self, c: dict, strict: bool = False):
         h, m = str(c.get("timer_h", "")), str(c.get("timer_m", ""))
         if h.isdigit() and int(h) <= 99:
             self.v_th.set(h)
@@ -429,7 +526,7 @@ class TakeCoffeeApp:
                 vals = {k: f"{int(d[k]):02d}" for k in ("d", "m", "H", "M")}
                 vals["y"] = f"{int(d['y']):04d}"
                 target = datetime(int(vals["y"]), int(vals["m"]), int(vals["d"]), int(vals["H"]), int(vals["M"]))
-                if target > datetime.now():
+                if strict or target > datetime.now():
                     for k, v in vals.items():
                         self.v_date[k].set(v)
             except (KeyError, ValueError, TypeError):
@@ -440,6 +537,7 @@ class TakeCoffeeApp:
 
     def _collect_cfg(self):
         return {
+            "language": get_lang(),
             "mode": self.tab,
             "timer_h": self.v_th.get().strip(),
             "timer_m": self.v_tm.get().strip(),
@@ -453,9 +551,9 @@ class TakeCoffeeApp:
     # ------------------------------------------------------------ переключение вкладок
     def _hint(self) -> str:
         if self.tab == "date":
-            return "Быстрые кнопки подставят время — можно ввести своё."
+            return t("hint.date")
         if self.tab == "timer":
-            return "Экран не погаснет, пока таймер не дойдёт до нуля."
+            return t("hint.timer")
         return ""  # у «Всегда» и «Цели» подсказка своя, внутри карточки
 
     def _set_msg(self, text: str, error: bool = False):
@@ -465,7 +563,7 @@ class TakeCoffeeApp:
     def _show_panel(self):
         self.panels[self.tab].lift()
         self.goal_areas[self.goal_type].lift()
-        self.goal_hint_var.set(GOAL_HINTS[self.goal_type])
+        self.goal_hint_var.set(self._goal_hints()[self.goal_type])
         self._style_goal_tabs()
         self._set_msg(self._hint())
         self._set_tabs()
@@ -473,19 +571,20 @@ class TakeCoffeeApp:
     def _style_goal_tabs(self):
         for key, btn in self.goal_tabs.items():
             if key == self.goal_type:
-                btn.set(fill="#3F2C1C", hover="#48321F", fg=ACCENT)
+                btn.set(fill="#3B2A19", hover="#3B2A19", fg=ACCENT)
             else:
-                btn.set(fill=BTN, hover=BTN_HOVER, fg="#8C7B6E" if self.phase == "running" else "#C9B8A9",
+                btn.set(fill=BTN, hover=BTN_HOVER, fg="#8C7B6E" if self.phase == "running" else TAB_IDLE,
                         enabled=self.phase != "running")
 
     def _set_tabs(self):
         running = self.phase == "running"
         for key, btn in self.tabs.items():
             if key == self.tab:
-                btn.set(fill=ACCENT, hover=ACCENT, fg=ACCENT_FG, enabled=not running)
+                btn.set(fill=TAB_ACTIVE, hover=TAB_ACTIVE, fg=TAB_ACTIVE_DISABLED_FG if running else ACCENT_FG,
+                        disabled_fill=TAB_ACTIVE_DISABLED, enabled=not running)
             else:
-                btn.set(fill=CARD, hover="#30231A" if not running else CARD,
-                        fg="#7E6E62" if running else "#B7A698", enabled=not running)
+                btn.set(fill=CARD, hover=CARD if running else BTN_HOVER, fg="#7E6E62" if running else TAB_IDLE,
+                        enabled=not running)
         self._style_goal_tabs()
 
     def select_tab(self, key: str):
@@ -503,7 +602,7 @@ class TakeCoffeeApp:
         self.goal_type = key
         save_settings(self._collect_cfg())
         self.goal_areas[key].lift()
-        self.goal_hint_var.set(GOAL_HINTS[key])
+        self.goal_hint_var.set(self._goal_hints()[key])
         self._style_goal_tabs()
         self._set_msg(self._hint())
         if key == "process":
@@ -528,25 +627,25 @@ class TakeCoffeeApp:
         if self.goal_type == "file":
             path = self.v_gpath.get().strip().strip('"').strip()
             if not path:
-                raise ValueError("Укажите файл или папку: нажмите «Файл…» или «Папка…».")
+                raise ValueError(t("err.path_empty"))
             path = os.path.expandvars(os.path.expanduser(path))
             if os.path.isdir(path):
                 return {"goal": FolderGoal(path)}
             if not os.path.isdir(os.path.dirname(os.path.abspath(path))):
-                raise ValueError("Папка не найдена. Проверьте путь.")
+                raise ValueError(t("err.path_no_folder"))
             return {"goal": FileGoal(path)}
         if self.goal_type == "process":
             name = self.v_gproc.get().strip().strip('"').strip()
             if not name:
-                raise ValueError(f"Укажите имя процесса, например {platforms.PROCESS_INPUT_EXAMPLE}.")
+                raise ValueError(t("err.process_empty", example=self._platform_hint("process_input")))
             return {"goal": ProcessGoal(platforms.normalize_process_name(name))}
         cmd = self.v_gcmd.get().strip()
         if not cmd:
-            raise ValueError("Введите команду, например: ping -n 3600 127.0.0.1")
+            raise ValueError(t("err.command_empty", example=self._platform_hint("command_example")))
         try:
             return {"goal": CommandGoal(cmd)}
         except OSError:
-            raise ValueError("Не удалось запустить команду. Проверьте название программы и путь.")
+            raise ValueError(t("err.command_start"))
 
     def _start_from_form(self):
         try:
@@ -576,8 +675,8 @@ class TakeCoffeeApp:
         save_settings(self._collect_cfg())
         self._set_msg(self._hint())
         if not getattr(self.keep, "active", True):
-            reason = getattr(self.keep, "reason", "") or "система не поддерживает удержание экрана"
-            self._set_msg(f"Удержание экрана недоступно: {reason}. Экран может погаснуть.", error=True)
+            reason = getattr(self.keep, "reason", "") or t("keep.unsupported")
+            self._set_msg(t("msg.keep_unavailable", reason=reason), error=True)
         self._update_primary()
         self._render_status()
         self._draw_ring()
@@ -587,9 +686,10 @@ class TakeCoffeeApp:
 
     def _update_primary(self):
         if self.phase == "running":
-            self.primary_btn.set(text="Остановить", fill=STOP, hover=STOP_HOVER, fg=STOP_FG, enabled=True, command=self._primary)
+            self.primary_btn.set(text=t("btn.stop"), fill=STOP, hover=STOP_HOVER, fg=STOP_FG, enabled=True,
+                                 command=self._primary)
         else:
-            self.primary_btn.set(text="Разбудить экран", fill=ACCENT, hover=ACCENT_HOVER, fg=ACCENT_FG, enabled=True,
+            self.primary_btn.set(text=t("btn.wake"), fill=PRIMARY, hover=PRIMARY_HOVER, fg=ACCENT_FG, enabled=True,
                                  command=self._primary)
 
     def _poll_goal(self, now: float):
@@ -599,17 +699,18 @@ class TakeCoffeeApp:
         try:
             done, detail = goal.poll(now)
         except Exception as exc:
-            self._finish(False, "Цель не выполнена", f"Ошибка отслеживания: {exc}. Экран снова может погаснуть.")
+            self._finish(False, "status.goal_failed.title", "status.goal_failed.detail", {"error": exc})
             return
         if self.phase != "running":
             return
         if done:
-            self._finish(True, "Цель достигнута", f"{detail} Экран снова может погаснуть.")
+            self._finish(True, "status.goal.title", "status.goal.detail", {"detail": detail})
         elif detail != self._last_detail:
             self._last_detail = detail
             self.detail_var.set(detail)
 
-    def _finish(self, ok, title: str, detail: str, notify: bool = True, sound: bool = True):
+    def _finish(self, ok, title_key: str, detail_key: str, detail_kwargs: dict | None = None,
+                notify: bool = True, sound: bool = True):
         mode = self.mode
         goal, self.goal = self.goal, None
         self.keep.disable()
@@ -619,7 +720,11 @@ class TakeCoffeeApp:
             except Exception:
                 pass
         self.phase = "finished"
-        self.result = {"ok": ok, "title": title, "detail": detail, "mode": mode}
+        kwargs = dict(detail_kwargs or {})
+        title = t(title_key)
+        detail = t(detail_key, **kwargs)
+        self.result = {"ok": ok, "title": title, "detail": detail, "title_key": title_key,
+                       "detail_key": detail_key, "detail_kwargs": kwargs, "mode": mode}
         self._ring_dirty = True
         self._update_primary()
         self._render_status()
@@ -633,15 +738,16 @@ class TakeCoffeeApp:
         if self.phase != "running":
             return
         visible = bool(self.root.winfo_viewable())
-        self._finish(None, "Остановлено", f"Экран снова может погаснуть по таймеру {platforms.OS_LABEL}.",
+        self._finish(None, "status.stopped.title", "status.stopped.detail", {"os": platforms.OS_LABEL},
                      notify=not visible, sound=False)
 
     def _finish_expiry(self):
         if self.mode == "timer":
-            detail = f"Таймер на {fmt_duration_words(self.duration)} завершён — экран снова может погаснуть."
+            self._finish(True, "status.expired.title", "status.expired.timer",
+                         {"duration": fmt_duration_words(self.duration)})
         else:
-            detail = f"Наступило {self.target_dt:%d.%m.%Y %H:%M} — экран снова может погаснуть."
-        self._finish(True, "Время вышло", detail)
+            self._finish(True, "status.expired.title", "status.expired.date",
+                         {"date": f"{self.target_dt:%d.%m.%Y %H:%M}"})
 
     # ------------------------------------------------------------ отрисовка состояния
     def _clock(self, timestamp: float) -> str:
@@ -652,43 +758,57 @@ class TakeCoffeeApp:
 
     def _render_status(self):
         if self.phase == "running":
-            self.title_var.set("Экран бодрствует")
+            self.title_var.set(t("status.running.title"))
             self.title_lbl.configure(fg=ACCENT)
             if self.mode == "timer":
-                detail = f"Таймер · до {self._clock(self.deadline)}"
+                detail = t("status.running.timer", time=self._clock(self.deadline))
             elif self.mode == "date":
-                detail = f"До {self.target_dt:%d.%m.%Y %H:%M}"
+                detail = t("status.running.date", date=f"{self.target_dt:%d.%m.%Y %H:%M}")
             elif self.mode == "forever":
-                detail = "Бесконечный режим — пока вы не остановите."
+                detail = t("status.running.forever")
             else:
                 detail = self._last_detail or ""
             self.detail_var.set(detail)
         elif self.phase == "finished" and self.result:
-            ok = self.result["ok"]
-            self.title_var.set(self.result["title"])
+            res = self.result
+            ok = res.get("ok")
+            title = t(res["title_key"]) if res.get("title_key") else res.get("title", "")
+            if res.get("detail_key"):
+                detail = t(res["detail_key"], **res.get("detail_kwargs", {}))
+            else:
+                detail = res.get("detail", "")
+            self.title_var.set(title)
             self.title_lbl.configure(fg=GREEN if ok is True else RED if ok is False else TEXT_MUTED)
-            self.detail_var.set(self.result["detail"])
+            self.detail_var.set(detail)
         else:
-            self.title_var.set("Экран может погаснуть")
+            self.title_var.set(t("status.idle.title"))
             self.title_lbl.configure(fg=TEXT)
-            self.detail_var.set("Выберите, как долго экран должен бодрствовать, и нажмите «Разбудить экран».")
+            self.detail_var.set(t("status.idle.detail"))
         self._set_tabs()
         self._draw_badge()
 
     def _draw_badge(self):
         px = self.px
         c = self.badge
-        w, h = px(112), px(28)
-        c.delete("all")
+        h = px(28)
         if self.phase == "running":
-            fill_round_rect(c, 0, 0, w - 1, h - 1, h / 2, "#3A2919")
-            dot, fg, text = ACCENT, ACCENT, "Бодрствует"
+            bg, dot, fg, text = BADGE_AWAKE_BG, ACCENT, ACCENT, t("badge.awake")
         else:
-            fill_round_rect(c, 0, 0, w - 1, h - 1, h / 2, "#271C15")
-            dot, fg, text = FAINT, DIM, "Спит"
+            bg, dot, fg, text = BADGE_SLEEP_BG, FAINT, DIM, t("badge.sleeping")
         r = px(3.5)
-        c.create_oval(px(13) - r, h / 2 - r, px(13) + r, h / 2 + r, fill=dot, outline=dot)
-        c.create_text(px(23), h / 2, text=text, fill=fg, font=(SEG, 9, "bold"), anchor="w")
+        font = (SEG, 9, "bold")
+        x_dot = px(13) + r
+        x_text = x_dot + r + px(7)
+        w = x_text + self._measure(text, font) + px(14)  # ширина по тексту, чтобы плашка не была кривой
+        try:
+            if int(c.cget("width")) != w:
+                c.configure(width=w)
+        except (tk.TclError, ValueError):
+            pass
+        c.delete("all")
+        fill_round_rect(c, 0, 0, w - 1, h - 1, h / 2, bg)
+        c.create_oval(x_dot - r, h / 2 - r, x_dot + r, h / 2 + r, fill=dot, outline=dot)
+        c.create_text(x_text, h / 2, text=text, fill=fg, font=font, anchor="w")
 
     def _draw_ring(self):
         c = self.ring
@@ -717,13 +837,13 @@ class TakeCoffeeApp:
                 extent = -359.9 * min(1.0, max(0.0, progress))
                 if extent < -1.0:
                     c.create_arc(*bbox, start=90, extent=extent, style="arc", outline=ACCENT, width=width)
-                main, sub = fmt_hms(rem), "осталось"
+                main, sub = fmt_hms(rem), t("ring.left")
             elif self.mode == "forever":
                 c.create_arc(*bbox, start=90 - self.spin, extent=-110, style="arc", outline=ACCENT, width=width)
-                main, sub = "∞", "без ограничений"
+                main, sub = "∞", t("ring.unlimited")
             else:
                 c.create_arc(*bbox, start=90 - self.spin, extent=-110, style="arc", outline=ACCENT, width=width)
-                main, sub = fmt_hms(time.time() - self.started_wall, up=False), "выполняется"
+                main, sub = fmt_hms(time.time() - self.started_wall, up=False), t("ring.running")
             size = 33 if len(main) <= 5 else 24
             c.create_text(cx, cx - px(9), text=main, fill=TEXT, font=(SEG, size, "bold"))
             c.create_text(cx, cx + px(23), text=sub, fill=DIM, font=(SEG, 9))
@@ -734,15 +854,15 @@ class TakeCoffeeApp:
         if ok is True:
             c.create_oval(*bbox, outline=GREEN, width=width)
             if res.get("mode") in ("timer", "date"):
-                main, sub = "0:00", "время вышло"
+                main, sub = "0:00", t("ring.time_up")
             else:
-                main, sub = "✓", "готово"
+                main, sub = "✓", t("ring.done")
             c.create_text(cx, cx - px(8), text=main, fill=GREEN, font=(SEG, 34, "bold"))
             c.create_text(cx, cx + px(24), text=sub, fill=DIM, font=(SEG, 9))
         elif ok is False:
             c.create_oval(*bbox, outline=RED, width=width)
             c.create_text(cx, cx - px(6), text="!", fill=RED, font=(SEG, 38, "bold"))
-            c.create_text(cx, cx + px(26), text="ошибка", fill=DIM, font=(SEG, 9))
+            c.create_text(cx, cx + px(26), text=t("ring.error"), fill=DIM, font=(SEG, 9))
         else:
             cup()
 
@@ -750,7 +870,7 @@ class TakeCoffeeApp:
         if self.tray is None:
             return
         active = self.phase == "running"
-        tip = "Take Coffee — экран бодрствует" if active else "Take Coffee — экран свободен"
+        tip = t("tray.tip.active") if active else t("tray.tip.idle")
         self.tray.set_state(active, tip)
 
     # ------------------------------------------------------------ таймер и опрос
@@ -826,23 +946,22 @@ class TakeCoffeeApp:
             return
         if self.phase == "running":
             from tkinter import messagebox
-            if not messagebox.askyesno(APP_NAME, "Take Coffee удерживает экран. Закрыть окно и остановить режим?",
-                                       parent=self.root):
+            if not messagebox.askyesno(APP_NAME, t("dialog.close_confirm"), parent=self.root):
                 return
         self.quit()
 
     def hide_to_tray(self):
         save_settings(self._collect_cfg())
         self.root.withdraw()
-        where = platforms.HIDE_NAME or "трее"
+        platform = platforms.PLATFORM
         if self.phase == "running":
-            until = f" — до {self._clock(self.deadline)}" if self.mode in ("timer", "date") else ""
-            detail = (f"Окно скрыто, но экран по-прежнему бодрствует{until}. "
-                      f"Нажмите на значок в {where}, чтобы открыть.")
-            title = "Take Coffee работает в фоне"
+            until = t("toast.hidden_running.until", time=self._clock(self.deadline)) \
+                if self.mode in ("timer", "date") else ""
+            detail = t(f"toast.hidden_running.{platform}", until=until)
+            title = t("toast.hidden_running.title")
         else:
-            detail = platforms.HIDE_OPEN_HINT
-            title = f"Take Coffee остался в {where}"
+            detail = t(f"toast.hidden.detail.{platform}")
+            title = t(f"toast.hidden.title.{platform}")
         self._notify(title, detail, sound=False)
 
     def _play_sound(self):
@@ -866,13 +985,13 @@ class TakeCoffeeApp:
                 pass
             top.configure(bg=BG)
             w = px(360)
-            outer = tk.Frame(top, bg=ACCENT, padx=px(4))
+            outer = tk.Frame(top, bg=ACCENT, padx=px(3))
             outer.pack(fill="both", expand=True)
-            inner = tk.Frame(outer, bg="#2A1D15", padx=px(15), pady=px(11))
+            inner = tk.Frame(outer, bg=TOAST_BG, padx=px(15), pady=px(11))
             inner.pack(fill="both", expand=True)
-            t1 = tk.Label(inner, text=title, bg="#2A1D15", fg=ACCENT, font=(SEG, 10, "bold"), anchor="w")
+            t1 = tk.Label(inner, text=title, bg=TOAST_BG, fg=ACCENT, font=(SEG, 10, "bold"), anchor="w")
             t1.pack(fill="x")
-            t2 = tk.Label(inner, text=detail, bg="#2A1D15", fg=TEXT, font=(SEG, 9), anchor="w", justify="left",
+            t2 = tk.Label(inner, text=detail, bg=TOAST_BG, fg=TEXT, font=(SEG, 9), anchor="w", justify="left",
                           wraplength=w - px(48))
             t2.pack(fill="x", pady=(px(3), 0))
             top.update_idletasks()

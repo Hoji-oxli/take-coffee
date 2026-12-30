@@ -247,5 +247,25 @@ def run_selftest() -> int:
     keep.close()
     _out(f"ok: KeepAwake (backend: {backend or 'нет доступного'}, active: {active})")
 
+    # 10. переводы: одинаковый набор ключей и одинаковые подстановки во всех языках
+    from .i18n import TRANSLATIONS, available_languages, set_lang, t
+    import re
+
+    def placeholders(text: str) -> set:
+        return set(re.findall(r"\{(\w+)\}", text))
+
+    base = TRANSLATIONS["ru"]
+    assert set(base) == set(TRANSLATIONS[available_languages()[0][0]])
+    for code, table in TRANSLATIONS.items():
+        assert set(table) == set(base), (code, sorted(set(base) ^ set(table)))
+        for key, text in table.items():
+            assert placeholders(text) == placeholders(base[key]), (code, key)
+    assert set_lang("en") == "en" and t("badge.awake") == "Awake"
+    assert t("tab.missing_key") == "tab.missing_key"
+    assert fmt_size(1536) == "1.5 KB" and fmt_duration_words(5400) == "1 h 30 min"
+    set_lang("ru")
+    assert t("badge.awake") == "Бодрствует" and fmt_size(1536) == "1,5 КБ"
+    _out(f"ok: переводы ({len(available_languages())} языка, {len(base)} строк)")
+
     _out("SELFTEST OK")
     return 0

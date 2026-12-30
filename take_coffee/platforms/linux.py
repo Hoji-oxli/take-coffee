@@ -17,21 +17,16 @@ import subprocess
 import time
 
 from .. import APP_NAME
+from ..i18n import t
 from .base import SingleInstancePOSIX, bell, kill_tree, run_ps_names, set_photo_icon, spawn_shell
 
+PLATFORM = "linux"
 IS_WINDOWS = False
 IS_MACOS = False
 IS_LINUX = True
 TRAY_NATIVE = False
-HIDE_NAME: str | None = None
 CLOSE_HIDES = False
-HIDE_HINT = "Закройте окно — Take Coffee остановится и выйдет"
-HIDE_OPEN_HINT = ""
-STOP_HINT = "Нажмите «Остановить» в окне. Пока окно открыто, экран бодрствует."
 OS_LABEL = "Linux"
-PROCESS_EXAMPLE = "firefox, chrome"
-PROCESS_INPUT_EXAMPLE = "firefox"
-COMMAND_EXAMPLE = "sleep 3600"
 
 REASON = "Take Coffee keeps the screen awake"
 GNOME_FLAGS = 12  # 4 = не уходить в сон, 8 = не становиться idle (экран не гаснет)
@@ -196,7 +191,7 @@ class KeepAwake:
             started.append("systemd-inhibit")
         self.backend = ", ".join(started)
         self.active = bool(started)
-        self.reason = "" if self.active else "не найдены systemd-inhibit и D-Bus (gdbus/dbus-send)"
+        self.reason = "" if self.active else t("keep.linux.no_tools")
 
     def refresh(self):
         if self.enabled and not self.active:

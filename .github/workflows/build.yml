@@ -39,6 +39,13 @@ jobs:
           if [ "$RUNNER_OS" = "Linux" ]; then PY=python3; else PY=python; fi
           "$PY" main.py --selftest
 
+      - name: GUI smoke test (Linux, Xvfb)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get install -y xvfb
+          xvfb-run -a python3 scripts/smoke_gui.py
+
   build:
     name: Build (${{ matrix.os }})
     needs: selftest

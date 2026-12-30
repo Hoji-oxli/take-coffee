@@ -11,21 +11,16 @@ import os
 import subprocess
 import time
 
+from ..i18n import t
 from .base import SingleInstancePOSIX, bell, kill_tree, run_ps_names, set_photo_icon, spawn_shell
 
+PLATFORM = "macos"
 IS_WINDOWS = False
 IS_MACOS = True
 IS_LINUX = False
 TRAY_NATIVE = False
-HIDE_NAME: str | None = "Dock"
 CLOSE_HIDES = True
-HIDE_HINT = "Закройте окно — Take Coffee останется в Dock и продолжит работу"
-HIDE_OPEN_HINT = "Нажмите на значок Take Coffee в Dock, чтобы открыть окно или выйти."
-STOP_HINT = "Нажмите «Остановить» в окне — окно можно закрыть, приложение останется в Dock."
 OS_LABEL = "macOS"
-PROCESS_EXAMPLE = "Google Chrome, firefox"
-PROCESS_INPUT_EXAMPLE = "firefox"
-COMMAND_EXAMPLE = "sleep 3600"
 
 CAFFEINATE = "/usr/bin/caffeinate"
 SOUND = "/System/Library/Sounds/Glass.aiff"
@@ -50,18 +45,18 @@ class KeepAwake:
 
     def _spawn(self) -> bool:
         if not os.path.exists(CAFFEINATE):
-            self.reason = "не найден /usr/bin/caffeinate"
+            self.reason = t("keep.macos.not_found")
             return False
         try:
             proc = subprocess.Popen(
                 caffeinate_cmd(), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             )
         except OSError as exc:
-            self.reason = f"caffeinate не запустился: {exc}"
+            self.reason = t("keep.macos.failed", error=exc)
             return False
         time.sleep(0.1)
         if proc.poll() is not None:
-            self.reason = "caffeinate сразу завершился"
+            self.reason = t("keep.macos.exited")
             return False
         self._proc = proc
         self.reason = ""

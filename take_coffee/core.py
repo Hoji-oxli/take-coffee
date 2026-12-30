@@ -6,6 +6,7 @@ import time
 from datetime import datetime
 
 from . import platforms
+from .i18n import t
 
 # ---------------------------------------------------------------- форматирование
 def fmt_hms(sec: float, up: bool = True) -> str:
@@ -17,25 +18,26 @@ def fmt_hms(sec: float, up: bool = True) -> str:
 
 def fmt_size(n: float) -> str:
     value = float(n)
+    dec = t("fmt.decimal")
     if value < 1024:
-        return f"{int(value)} Б"
-    for unit in ("КБ", "МБ", "ГБ", "ТБ"):
+        return f"{int(value)} {t('unit.b')}"
+    for key in ("unit.kb", "unit.mb", "unit.gb", "unit.tb"):
         value /= 1024.0
-        if value < 1024 or unit == "ТБ":
-            return f"{value:.1f}".replace(".", ",") + f" {unit}"
-    return f"{value:.1f} ТБ"
+        if value < 1024 or key == "unit.tb":
+            return f"{value:.1f}".replace(".", dec) + " " + t(key)
+    return f"{value:.1f}".replace(".", dec) + " " + t("unit.tb")
 
 
 def fmt_duration_words(seconds: float) -> str:
     mins = int(round(seconds / 60))
     h, m = divmod(mins, 60)
     if h and m:
-        return f"{h} ч {m} мин"
+        return t("fmt.dur.hm", h=h, m=m)
     if h:
-        return f"{h} ч"
+        return t("fmt.dur.h", h=h)
     if m:
-        return f"{m} мин"
-    return f"{max(1, int(round(seconds)))} сек"
+        return t("fmt.dur.m", m=m)
+    return t("fmt.dur.s", s=max(1, int(round(seconds))))
 
 
 def parse_date_fields(day: str, month: str, year: str, hour: str, minute: str, now: datetime | None = None) -> dict:
@@ -44,9 +46,9 @@ def parse_date_fields(day: str, month: str, year: str, hour: str, minute: str, n
         target = datetime(int(str(year).strip()), int(str(month).strip()), int(str(day).strip()),
                           int(str(hour).strip()), int(str(minute).strip()), 0)
     except (ValueError, TypeError):
-        raise ValueError("Проверьте дату и время: например, 27.12.2026 22:00.")
+        raise ValueError(t("err.date_format"))
     if target <= now:
-        raise ValueError("Это время уже прошло — выберите будущее.")
+        raise ValueError(t("err.date_past"))
     stamp = target.timestamp()
     return {"deadline": stamp, "duration": stamp - now.timestamp(), "target": target}
 
@@ -56,12 +58,12 @@ def parse_timer_fields(hours: str, minutes: str) -> int:
         h = int(str(hours).strip() or "0")
         m = int(str(minutes).strip() or "0")
     except (ValueError, TypeError):
-        raise ValueError("Проверьте часы и минуты: нужны целые числа.")
+        raise ValueError(t("err.timer_format"))
     if h < 0 or m < 0:
-        raise ValueError("Часы и минуты не могут быть отрицательными.")
+        raise ValueError(t("err.timer_negative"))
     total = h * 3600 + m * 60
     if total <= 0:
-        raise ValueError("Укажите длительность больше нуля.")
+        raise ValueError(t("err.timer_zero"))
     return total
 
 
@@ -93,13 +95,13 @@ class FileGoal(Goal):
         except OSError:
             self._size = -1
             self._changed = 0.0
-            return False, f"Ждём появление файла: {self.name}"
+            return False, t("goal.file.waiting", name=self.name)
         if size != self._size:
             self._size = size
             self._changed = now
         if now - self._changed >= self.quiet:
-            return True, f"Файл {self.name} готов — {fmt_size(size)}."
-        return False, f"Файл {self.name}: {fmt_size(size)} · ждём, пока допишется…"
+            return True, t("goal.file.ready", name=self.name, size=fmt_size(size))
+        return False, t("goal.file.writing", name=self.name, size=fmt_size(size))
 
 
 class FolderGoal(Goal):
@@ -147,17 +149,17 @@ class FolderGoal(Goal):
         partials = [n for n in snap if self._is_partial(n)]
         if partials:
             name = max(partials, key=lambda n: snap[n][1])
-            return False, f"Загрузка: {name} — {fmt_size(snap[name][0])}"
+            return False, t("goal.folder.downloading", name=name, size=fmt_size(snap[name][0]))
         if self._activity and now - self._last_change >= self.quiet:
             if self._touched and self._touched in snap:
-                return True, f"Загрузки завершены: {self._touched} — {fmt_size(snap[self._touched][0])}."
-            return True, "Загрузки в папке завершены."
+                return True, t("goal.folder.done_named", name=self._touched, size=fmt_size(snap[self._touched][0]))
+            return True, t("goal.folder.done")
         if self._activity:
             if self._touched and self._touched in snap:
-                return False, f"Файлы меняются: {self._touched} — {fmt_size(snap[self._touched][0])} · проверяем завершение…"
-            return False, "Файлы меняются · проверяем завершение…"
+                return False, t("goal.folder.changing_named", name=self._touched, size=fmt_size(snap[self._touched][0]))
+            return False, t("goal.folder.changing")
         folder_name = os.path.basename(self.folder.rstrip("\\/")) or self.folder
-        return False, f"Ждём начало загрузки в папке «{folder_name}»…"
+        return False, t("goal.folder.waiting", name=folder_name)
 
 
 class ProcessGoal(Goal):
@@ -177,11 +179,11 @@ class ProcessGoal(Goal):
             self._count = sum(1 for p in platforms.process_names() if p.lower() == self.lname)
         if self._count > 0:
             self._seen = True
-            copies = f" (копий: {self._count})" if self._count > 1 else ""
-            return False, f"Процесс {self.name} работает{copies} · ждём завершения…"
+            copies = t("goal.process.copies", count=self._count) if self._count > 1 else ""
+            return False, t("goal.process.running", name=self.name, copies=copies)
         if self._seen:
-            return True, f"Процесс {self.name} завершён."
-        return False, f"Ждём запуск процесса {self.name}…"
+            return True, t("goal.process.done", name=self.name)
+        return False, t("goal.process.waiting", name=self.name)
 
 
 class CommandGoal(Goal):
@@ -194,11 +196,13 @@ class CommandGoal(Goal):
 
     def poll(self, now: float) -> tuple[bool, str]:
         code = self.proc.poll()
+        elapsed = fmt_hms(now - self.started, up=False)
         if code is not None:
-            tail = "успешно" if code == 0 else f"с кодом {code}"
-            return True, f"Команда завершена {tail} ({fmt_hms(now - self.started, up=False)})."
+            if code == 0:
+                return True, t("goal.command.done_ok", time=elapsed)
+            return True, t("goal.command.done_fail", code=code, time=elapsed)
         short = self.cmdline if len(self.cmdline) <= 34 else self.cmdline[:33] + "…"
-        return False, f"Выполняется: {short} ({fmt_hms(now - self.started, up=False)})"
+        return False, t("goal.command.running", cmd=short, time=elapsed)
 
     def cancel(self) -> None:
         platforms.kill_command(self.proc)
