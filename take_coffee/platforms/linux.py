@@ -229,15 +229,26 @@ def parse_proc_cmdline(raw: bytes) -> str:
     return os.path.basename(raw.split(b"\0", 1)[0].decode("utf-8", "replace"))
 
 
+def _is_zombie(pid: str) -> bool:
+    """Завершившийся, но ещё не убранный родителем процесс (в /proc остаётся с именем, но уже не работает)."""
+    try:
+        with open(f"/proc/{pid}/stat", "rb") as f:
+            data = f.read()
+    except OSError:
+        return True
+    end = data.rfind(b")")
+    return end == -1 or data[end + 2:end + 3] == b"Z"
+
+
 def process_names() -> list[str]:
-    """Имена процессов из /proc: comm (до 15 символов) и имя файла из cmdline (полное)."""
+    """Имена процессов из /proc: comm (до 15 символов) и имя файла из cmdline (полное). Зомби пропускаем."""
     names: list[str] = []
     try:
         entries = os.listdir("/proc")
     except OSError:
         return run_ps_names()
     for entry in entries:
-        if not entry.isdigit():
+        if not entry.isdigit() or _is_zombie(entry):
             continue
         try:
             with open(f"/proc/{entry}/comm", encoding="utf-8", errors="replace") as f:

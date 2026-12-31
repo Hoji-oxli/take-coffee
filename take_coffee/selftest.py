@@ -256,6 +256,7 @@ def run_selftest() -> int:
         deadline = time.time() + 25
         detail = ""
         while time.time() < deadline:
+            proc.poll()  # забрать завершившийся процесс, иначе на POSIX он остаётся зомби в списке процессов
             done, detail = pg.poll(time.time())
             if "работает" in detail:
                 seen_running = True
