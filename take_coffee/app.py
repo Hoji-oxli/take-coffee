@@ -309,8 +309,10 @@ class TakeCoffeeApp:
                           disabledbackground=INPUT, disabledforeground=FAINT, font=(CONS, 15, "bold"))
 
     def _entry(self, parent, var):
+        # рамка поля не меняет цвет при фокусе/вводе (иначе при правке пути она вспыхивает светлым)
         return tk.Entry(parent, textvariable=var, bg=INPUT, fg=TEXT, insertbackground=ACCENT, relief="flat", bd=0,
-                        highlightthickness=self.px(1), highlightbackground=CARD_LINE, highlightcolor=ACCENT,
+                        highlightthickness=self.px(1), highlightbackground=CARD_LINE, highlightcolor=CARD_LINE,
+                        selectbackground="#3E2B1C", selectforeground=TEXT, selectborderwidth=0,
                         disabledbackground=INPUT, disabledforeground=DIM, font=(SEG, 10))
 
     def _chip(self, parent, text, command, width):

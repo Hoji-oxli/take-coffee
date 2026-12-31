@@ -53,6 +53,18 @@ def main() -> int:
         pump(root, 0.1)
         assert app.goal_type == key and app.goal_hint_var.get()
 
+    # рамка поля пути не вспыхивает при фокусе/вводе: цвет тот же, выделение — из палитры
+    app.select_tab("goal")
+    app._select_goal_type("file")
+    path_entry = [w for w in app.goal_areas["file"].winfo_children() if isinstance(w, tk.Entry)][0]
+    assert path_entry.cget("highlightbackground") == path_entry.cget("highlightcolor"), (
+        path_entry.cget("highlightbackground"), path_entry.cget("highlightcolor"))
+    path_entry.focus_force()
+    path_entry.insert(0, "C:/tmp/file.txt")
+    pump(root, 0.1)
+    assert path_entry.cget("highlightcolor") == path_entry.cget("highlightbackground")
+    assert path_entry.cget("selectbackground") == "#3E2B1C"
+
     # пустой таймер -> понятная ошибка, режим не запущен
     app.select_tab("timer")
     app.v_th.set("0")
