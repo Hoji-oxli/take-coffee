@@ -89,6 +89,13 @@ def build_linux() -> list[Path]:
 
 
 def main() -> int:
+    # Консоль CI на Windows может быть в cp1252 — не даём печати кириллицы уронить сборку.
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            if stream is not None:
+                stream.reconfigure(errors="replace")
+        except Exception:
+            pass
     if not (ROOT / "assets" / "coffee.ico").exists():
         raise SystemExit("нет assets/coffee.ico — сначала выполните: python scripts/make_icons.py")
     if sys.platform == "win32":
@@ -99,7 +106,7 @@ def main() -> int:
         artifacts = build_linux()
     for path in artifacts:
         size = path.stat().st_size / (1024 * 1024)
-        print(f"готово: {path} ({size:.1f} МБ)")
+        print(f"built: {path} ({size:.1f} MB)")
     return 0
 
 
