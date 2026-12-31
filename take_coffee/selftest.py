@@ -39,6 +39,74 @@ def _out(text: str) -> None:
             pass
 
 
+PLATFORM_API = (
+    "KeepAwake", "SingleInstance", "create_tray", "process_names", "normalize_process_name",
+    "spawn_command", "kill_command", "play_sound", "apply_window_style", "after_root_ready",
+    "setup_dpi", "set_window_icon", "PLATFORM", "IS_WINDOWS", "IS_MACOS", "IS_LINUX",
+    "TRAY_NATIVE", "CLOSE_HIDES", "OS_LABEL",
+)
+
+
+def _module_top_level_names(path: str) -> set[str]:
+    """Имена, определённые на верхнем уровне модуля (без импорта самого модуля)."""
+    import ast
+
+    with open(path, encoding="utf-8") as f:
+        tree = ast.parse(f.read(), filename=path)
+    names: set[str] = set()
+    for node in tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            names.add(node.name)
+        elif isinstance(node, ast.Assign):
+            for target in node.targets:
+                if isinstance(target, ast.Name):
+                    names.add(target.id)
+        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+            names.add(node.target.id)
+    return names
+
+
+def _check_platform_modules() -> None:
+    """У win.py, macos.py и linux.py должен быть одинаковый набор имён.
+
+    Если имя добавлено только в одну ОС (как когда-то create_tray), на другой ОС
+    приложение падает уже на импорте. Проверяем исходники всех трёх модулей и
+    импорт чужой POSIX-реализации в отдельном процессе — на любой ОС.
+    """
+    if not getattr(sys, "frozen", False):
+        folder = os.path.dirname(os.path.abspath(macos_impl.__file__))
+        for mod in ("win", "macos", "linux"):
+            path = os.path.join(folder, mod + ".py")
+            missing = sorted(set(PLATFORM_API) - _module_top_level_names(path))
+            assert not missing, f"{mod}.py: нет {missing}"
+
+        repo_root = os.path.dirname(os.path.dirname(folder))
+        code = (
+            "import sys\n"
+            "sys.path.insert(0, sys.argv[2])\n"
+            "sys.platform = sys.argv[1]\n"
+            "import take_coffee.platforms as p\n"
+            "import take_coffee.app, take_coffee.entry\n"
+            "missing = [n for n in sys.argv[3].split(',') if not hasattr(p, n)]\n"
+            "assert not missing, missing\n"
+            "assert p.PLATFORM == ('macos' if sys.argv[1] == 'darwin' else 'linux'), p.PLATFORM\n"
+            "assert p.create_tray(None) is None\n"
+        )
+        for plat in ("linux", "darwin"):
+            if sys.platform == plat:
+                continue
+            res = subprocess.run(
+                [sys.executable, "-c", code, plat, repo_root, ",".join(PLATFORM_API)],
+                cwd=repo_root, capture_output=True, text=True, timeout=60,
+            )
+            assert res.returncode == 0, f"импорт под {plat}: {res.stderr.strip()[-500:]}"
+
+    for name in PLATFORM_API:
+        assert hasattr(platforms.impl, name), f"{platforms.impl.__name__}: нет {name}"
+    assert callable(platforms.create_tray)
+    _out("ok: платформенный слой (win/macos/linux — одинаковые имена, импорт под чужой ОС)")
+
+
 def _check_portable_platform_helpers() -> None:
     """Команды для macOS/Linux собираются правильно (проверяем на любой ОС)."""
     assert macos_impl.caffeinate_cmd(123)[-2:] == ["-w", "123"]
@@ -97,6 +165,9 @@ def run_selftest() -> int:
         assert ctypes.sizeof(win_impl.NOTIFYICONDATAW) == 976, ctypes.sizeof(win_impl.NOTIFYICONDATAW)
         assert ctypes.sizeof(win_impl.PROCESSENTRY32W) == 568, ctypes.sizeof(win_impl.PROCESSENTRY32W)
     _out(f"ok: платформа {sys.platform}")
+
+    # 1б. платформенный слой: одинаковый набор имён и импорт под чужой ОС
+    _check_platform_modules()
 
     # 2. форматирование и разбор полей
     assert fmt_hms(0) == "0:00" and fmt_hms(29.2) == "0:30" and fmt_hms(60) == "1:00"
