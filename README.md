@@ -80,13 +80,13 @@ python -m take_coffee       # то же самое через пакет
 
 | | Windows | macOS | Linux |
 |---|---|---|---|
-| Самотест (`--selftest`) | ✅ вручную | ⚙️ настроен в CI | ⚙️ настроен в CI |
-| GUI-smoke (`scripts/smoke_gui.py`) | ✅ вручную | ❌ | ⚙️ настроен в CI под Xvfb |
-| Сборка в CI | ⚙️ настроена | ⚙️ настроена | ⚙️ настроена |
-| Живой запуск | ✅ все режимы, цели, 7 языков, трей, тосты, настройки, иконка | ❌ не проверялось вживую | ❌ не проверялось вживую |
+| Самотест (`--selftest`) | ✅ вручную и в CI | ✅ в CI | ✅ в CI |
+| GUI-smoke (`scripts/smoke_gui.py`) | ✅ вручную | ❌ | ✅ в CI под Xvfb |
+| Сборка | ✅ вручную и в CI | ✅ в CI | ✅ в CI |
+| Живой запуск | ✅ все режимы, цели, 7 языков, трей, тосты, настройки, иконка | ❌ не проверялось вживую | ⚙️ окно под Xvfb в CI; на реальном десктопе — ❌ |
 
 - **Windows** проверена вручную полностью: самотест, GUI-тесты, переключение всех 7 языков, собранный `TakeCoffee.exe`, иконка в панели задач при запуске из исходников.
-- **macOS** и **Linux**: в GitHub Actions настроены самотест на каждой ОС и сборка, на Linux дополнительно GUI-smoke под Xvfb. Но **вживую на Mac и на реальном Linux-десктопе приложение не запускалось**: `caffeinate`, Dock, звук и удержание через реальный D-Bus/`systemd-inhibit` не проверены. Итог CI смотрите во вкладке **Actions**.
+- **macOS** и **Linux** проходят в GitHub Actions самотест и сборку (на Linux ещё и GUI-smoke под Xvfb); готовые файлы лежат в Releases. Но **вживую на Mac и на реальном Linux-десктопе приложение не запускалось**: `caffeinate`, Dock, звук и удержание через реальный D-Bus/`systemd-inhibit` не проверены. Свежий статус — во вкладке **Actions**.
 
 ## Ограничения
 
@@ -151,7 +151,7 @@ python scripts/build.py
 - **Language:** click the language button in the top-right corner to switch instantly (inputs and mode stay). First launch picks the system language, falling back to English; the choice is saved in `settings.json`. Override with `TAKE_COFFEE_LANG=en` (or `ru`, `de`, `es`, `fr`, `pt`, `uz`).
 - **Run from source:** `python main.py` (Python 3.9+ with Tkinter); `python scripts/smoke_gui.py` runs a short GUI smoke test.
 - **Builds:** see Releases — `TakeCoffee.exe` (Windows), `TakeCoffee-macOS.zip` (unsigned: right-click → Open the first time), `take-coffee-linux-x86_64.tar.gz` (run `./take-coffee`). Local build: `pip install -r requirements-dev.txt && python scripts/build.py`.
-- **Status, honestly:** Windows is tested end-to-end (selftest, GUI, 7 languages, built exe, taskbar/tray icon). macOS and Linux have selftest + build jobs in GitHub Actions (Linux also runs a GUI smoke test under Xvfb) — see the Actions tab for the latest status — but neither has been run live on a real desktop. On Linux the screen is kept awake via GNOME/KDE/XFCE D-Bus inhibitors and `systemd-inhibit`; closing the window quits the app (no tray).
+- **Status, honestly:** Windows is tested end-to-end (selftest, GUI, 7 languages, built exe, taskbar/tray icon). macOS and Linux pass the selftest and build in GitHub Actions (Linux also runs a GUI smoke test under Xvfb; ready builds are in Releases) — see the Actions tab for the latest status — but neither has been run live on a real desktop. On Linux the screen is kept awake via GNOME/KDE/XFCE D-Bus inhibitors and `systemd-inhibit`; closing the window quits the app (no tray).
 - **Not implemented:** autostart, forced screen-off, macOS menu-bar icon, signed/notarized macOS builds, Linux ARM builds.
 
 MIT License.
