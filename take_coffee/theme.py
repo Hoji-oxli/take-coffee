@@ -10,6 +10,7 @@ CARD_LINE = "#2B231D"       # тонкая обводка карточки
 INPUT = "#120E0B"           # поля ввода
 BTN = "#261E18"             # обычные кнопки и чипы
 BTN_HOVER = "#352920"
+BTN_LINE = "#3A2E25"        # тонкая обводка кнопок и чипов
 BTN_TEXT = "#EFE3D8"
 TAB_IDLE = "#B9A99C"        # текст неактивной вкладки
 ACCENT = "#F0A85A"          # янтарный акцент
@@ -33,9 +34,12 @@ TAB_ACTIVE = ("#F3AE60", "#E3924C")
 TAB_ACTIVE_DISABLED = ("#6E4D2D", "#5C3F24")
 TAB_ACTIVE_DISABLED_FG = "#E4D2BF"
 
-# Плашки статуса и всплывающие карточки.
+# Плашки статуса, сегменты целей и всплывающие карточки.
 BADGE_AWAKE_BG = "#3B2A18"
+BADGE_AWAKE_LINE = "#5C4124"
 BADGE_SLEEP_BG = "#221B16"
+BADGE_SLEEP_LINE = "#30261F"
+GOAL_SEG_ACTIVE = "#3B2A19"
 TOAST_BG = "#221913"
 TOAST_LINE = "#3A2B1F"
 

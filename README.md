@@ -112,7 +112,7 @@ python -m take_coffee       # то же самое через пакет
 │   ├── core.py                  # форматирование, разбор полей, цели
 │   ├── i18n.py                  # выбор и автоопределение языка, t(key, **kwargs)
 │   ├── locales/                 # переводы: ru, en, de, es, fr, pt, uz
-│   ├── widgets.py               # RoundButton, скруглённые фигуры, градиенты
+│   ├── widgets.py               # RoundButton, EntryBox, Stepper, AARing: сглаженные формы и кольцо
 │   ├── theme.py                 # палитра и шрифты
 │   ├── settings.py              # settings.json (включая language)
 │   ├── paths.py                 # пути к ресурсам и настройкам

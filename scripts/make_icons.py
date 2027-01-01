@@ -100,7 +100,7 @@ def main() -> None:
     active.save(ASSETS / "coffee.icns")  # иконка для .app на macOS
     active.resize((256, 256), Image.LANCZOS).save(ASSETS / "coffee.png")
     active.resize((44, 44), Image.LANCZOS).save(ASSETS / "logo_44.png")
-    plain = _icon(True, rounded=False, size=128)
+    plain = _icon(True, rounded=False, size=150)
     plain.save(ASSETS / "cup_plain.png")
     print("icons written to", ASSETS)
 

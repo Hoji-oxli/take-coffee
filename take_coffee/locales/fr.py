@@ -103,7 +103,7 @@ STRINGS = {
     "toast.hidden_running.win": "La fenêtre est masquée, mais l'écran reste éveillé{until}. Cliquez sur l'icône dans la zone de notification pour l'ouvrir.",
     "toast.hidden_running.macos": "La fenêtre est masquée, mais l'écran reste éveillé{until}. Cliquez sur l'icône du Dock pour l'ouvrir.",
 
-    "hint.win.hide": "Fermez la fenêtre — Take Coffee reste dans la zone de notification et continue de travailler",
+    "hint.win.hide": "Fermez la fenêtre — Take Coffee reste dans la zone de notification et continue",
     "hint.win.stop": "Cliquez sur « Arrêter » dans la fenêtre ou dans le menu de l'icône Take Coffee.",
     "hint.win.process_example": "chrome.exe, steam.exe",
     "hint.win.process_input": "chrome.exe",

@@ -27,10 +27,13 @@ from .theme import (
     ACCENT,
     ACCENT_FG,
     BADGE_AWAKE_BG,
+    BADGE_AWAKE_LINE,
     BADGE_SLEEP_BG,
+    BADGE_SLEEP_LINE,
     BG,
     BTN,
     BTN_HOVER,
+    BTN_LINE,
     BTN_TEXT,
     CARD,
     CARD_LINE,
@@ -38,6 +41,7 @@ from .theme import (
     DIM,
     EMO,
     FAINT,
+    GOAL_SEG_ACTIVE,
     GREEN,
     INPUT,
     PRIMARY,
@@ -54,12 +58,22 @@ from .theme import (
     TEXT,
     TEXT_MUTED,
     TOAST_BG,
+    TOAST_LINE,
     TRACK,
 )
-from .widgets import RoundButton, fill_round_rect
+from .widgets import AARing, EntryBox, RoundButton, Stepper, rounded_image
 
 MODE_KEYS = ("date", "timer", "goal", "forever")
 GOAL_KEYS = ("file", "process", "command")
+
+
+def _label(parent, **kw):
+    """Label без скрытых отступов: в Tk 9 у Label по умолчанию bd=2 и pady=1, из-за которых текст съезжает."""
+    kw.setdefault("bd", 0)
+    kw.setdefault("padx", 0)
+    kw.setdefault("pady", 0)
+    kw.setdefault("highlightthickness", 0)
+    return tk.Label(parent, **kw)
 
 
 class TakeCoffeeApp:
@@ -94,6 +108,7 @@ class TakeCoffeeApp:
         self.spin = 0.0
         self.started_wall = 0.0
         self._ring_dirty = True
+        self._last_ring_draw = 0.0
         self._last_keep_refresh = 0.0
         self._last_detail = None
         self._toast = None
@@ -148,27 +163,31 @@ class TakeCoffeeApp:
         self._logo = None
         try:
             self._logo = tk.PhotoImage(file=resource_path("assets/logo_44.png"))
-            tk.Label(head, image=self._logo, bg=BG).pack(side="left", padx=(0, px(11)))
+            _label(head, image=self._logo, bg=BG, bd=0).pack(side="left", padx=(0, px(11)))
         except Exception:
             pass
         tcol = tk.Frame(head, bg=BG)
         tcol.pack(side="left", fill="y")
-        tk.Label(tcol, text=APP_NAME, bg=BG, fg=TEXT, font=(SEG, 19, "bold")).pack(anchor="w")
-        tk.Label(tcol, text=t("app.subtitle"), bg=BG, fg=FAINT, font=(SEG, 9)).pack(anchor="w")
+        _label(tcol, text=APP_NAME, bg=BG, fg=TEXT, font=(SEG, 20, "bold")).pack(anchor="w")
+        _label(tcol, text=t("app.subtitle"), bg=BG, fg=FAINT, font=(SEG, 9)).pack(anchor="w")
         lang_text = self._lang_button_text()
         lang_font = (SEG, 9, "bold")
-        lang_w = max(px(74), self._measure(lang_text, lang_font) + px(24))
-        self.lang_btn = RoundButton(head, lang_text, command=self._open_lang_menu, width=lang_w, height=px(30),
-                                    radius=px(15), bg=BG, fill=BTN, hover=BTN_HOVER, fg=TEXT_MUTED, font=lang_font)
-        self.lang_btn.pack(side="right", anchor="n", pady=(px(5), 0))
+        lang_w = max(px(76), self._measure(lang_text, lang_font) + px(26))
+        self.lang_btn = RoundButton(head, lang_text, command=self._open_lang_menu, width=lang_w, height=px(32),
+                                    radius=px(16), bg=BG, fill=BTN, hover=BTN_HOVER, fg=TEXT_MUTED, font=lang_font,
+                                    border=BTN_LINE)
+        self.lang_btn.pack(side="right", anchor="n", pady=(px(7), 0))
 
         # плашка статуса над кольцом
         self.badge = tk.Canvas(wrap, width=px(132), height=px(28), bg=BG, highlightthickness=0, bd=0)
-        self.badge.pack(pady=(px(8), px(2)))
+        self.badge.pack(pady=(px(9), px(3)))
+        self._badge_item = None
+        self._badge_dot = None
+        self._badge_text = None
 
-        # кольцо прогресса
+        # кольцо прогресса (сглаженное, на PhotoImage)
         self.ring_size = px(184)
-        self.ring = tk.Canvas(wrap, width=self.ring_size, height=self.ring_size, bg=BG, highlightthickness=0, bd=0)
+        self.ring = AARing(wrap, self.ring_size, px(11), bg=BG, track=TRACK, margin=px(2))
         self.ring.pack(pady=(0, px(2)))
         self._cup_img = None
         try:
@@ -179,68 +198,77 @@ class TakeCoffeeApp:
         self.title_var = tk.StringVar()
         self.detail_var = tk.StringVar()
         self.msg_var = tk.StringVar()
-        tk.Label(wrap, textvariable=self.title_var, bg=BG, fg=TEXT, font=(SEG, 13, "bold")).pack(pady=(px(4), 0))
+        _label(wrap, textvariable=self.title_var, bg=BG, fg=TEXT, font=(SEG, 13, "bold")).pack(pady=(px(5), 0))
         self.title_lbl = wrap.winfo_children()[-1]
         holder = tk.Frame(wrap, bg=BG, height=px(36))
         holder.pack(fill="x", pady=(px(1), 0))
         holder.pack_propagate(False)
-        tk.Label(holder, textvariable=self.detail_var, bg=BG, fg=DIM, font=(SEG, 9),
+        _label(holder, textvariable=self.detail_var, bg=BG, fg=DIM, font=(SEG, 9),
                  wraplength=content_w - px(8), justify="center").pack(expand=True)
 
-        # вкладки режимов (сегментированный переключатель)
-        tabs = tk.Frame(wrap, bg=BG)
-        tabs.pack(fill="x", pady=(px(10), px(8)))
+        # вкладки режимов: сегментированный переключатель в общей «капсуле»
+        track_h = px(46)
+        track = tk.Frame(wrap, bg=BG, height=track_h)
+        track.pack(fill="x", pady=(px(11), px(10)))
+        track.pack_propagate(False)
+        _label(track, image=rounded_image(self, content_w, track_h, px(15), CARD, BG, CARD_LINE, 1),
+                 bg=BG, bd=0, highlightthickness=0).place(x=0, y=0)
+        gap = px(4)
+        tab_row = tk.Frame(track, bg=CARD)
+        tab_row.place(x=gap, y=gap, width=content_w - 2 * gap, height=track_h - 2 * gap)
         self.tabs = {}
-        gap = px(6)
-        base = (content_w - 3 * gap) // 4
-        rest = content_w - 3 * gap - base * 4
+        inner_tabs = content_w - 2 * gap
+        base = (inner_tabs - 3 * gap) // 4
+        rest = inner_tabs - 3 * gap - base * 4
         widths = [base + (1 if i < rest else 0) for i in range(4)]
         for i, key in enumerate(MODE_KEYS):
-            btn = RoundButton(tabs, t(f"tab.{key}"), command=lambda k=key: self.select_tab(k), width=widths[i],
-                              height=px(38), radius=px(13), bg=BG, fill=CARD, hover=BTN_HOVER, fg=TAB_IDLE,
-                              font=(SEG, 9, "bold"))
+            btn = RoundButton(tab_row, t(f"tab.{key}"), command=lambda k=key: self.select_tab(k), width=widths[i],
+                              height=track_h - 2 * gap, radius=px(11), bg=CARD, fill=CARD, hover=BTN_HOVER,
+                              fg=TAB_IDLE, font=(SEG, 9, "bold"))
             btn.pack(side="left", padx=(0 if i == 0 else gap, 0))
             self.tabs[key] = btn
 
-        # карточка с панелями (скруглённая)
-        card_h = px(178)
-        card = tk.Canvas(wrap, width=content_w, height=card_h, bg=BG, highlightthickness=0, bd=0)
-        card.pack()
-        self.card = card
+        # карточка с панелями: высота подстраивается под самую высокую панель текущего языка
         radius = px(18)
-        fill_round_rect(card, 0, 0, content_w - 1, card_h - 1, radius, CARD_LINE)
-        fill_round_rect(card, px(1), px(1), content_w - 1 - px(1), card_h - 1 - px(1), radius - px(1), CARD)
+        border = px(1)
+        card = tk.Frame(wrap, bg=BG, width=content_w, height=px(178))
+        card.pack()
+        card.pack_propagate(False)
+        self.card = card
+        self._card_radius, self._card_border = radius, border
+        self.card_bg = _label(card, bg=BG, bd=0, highlightthickness=0)
+        self.card_bg.place(x=0, y=0, width=content_w, height=px(178))
         holder_frame = tk.Frame(card, bg=CARD)
-        card.create_window(px(1), px(1), anchor="nw", width=content_w - 2 * px(1), height=card_h - 2 * px(1),
-                           window=holder_frame)
-        inner_w = content_w - 2 * px(1) - 2 * px(16)
-        self.inner_w = inner_w
+        self.card_holder = holder_frame
+        holder_frame.place(x=radius, y=border, width=content_w - 2 * radius, height=px(178) - 2 * border)
+        self.inner_w = content_w - 2 * radius
         self.panels = {}
         for key in MODE_KEYS:
-            frame = tk.Frame(holder_frame, bg=CARD, padx=px(16), pady=px(12))
+            frame = tk.Frame(holder_frame, bg=CARD, padx=0, pady=px(14))
             frame.place(x=0, y=0, relwidth=1, relheight=1)
             self.panels[key] = frame
-        self._build_date_panel(self.panels["date"], px, inner_w)
-        self._build_timer_panel(self.panels["timer"], px, inner_w)
-        self._build_goal_panel(self.panels["goal"], px, inner_w)
-        self._build_forever_panel(self.panels["forever"], px, inner_w)
+        self._build_date_panel(self.panels["date"], px)
+        self._build_timer_panel(self.panels["timer"], px)
+        self._build_goal_panel(self.panels["goal"], px)
+        self._build_forever_panel(self.panels["forever"], px)
+        self._fit_card()
 
         # строка подсказки / ошибки
-        mholder = tk.Frame(wrap, bg=BG, height=px(32))
-        mholder.pack(fill="x", pady=(px(6), px(5)))
+        mholder = tk.Frame(wrap, bg=BG, height=px(34))
+        mholder.pack(fill="x", pady=(px(7), px(5)))
         mholder.pack_propagate(False)
-        self.msg_lbl = tk.Label(mholder, textvariable=self.msg_var, bg=BG, fg=FAINT, font=(SEG, 9),
+        self.msg_lbl = _label(mholder, textvariable=self.msg_var, bg=BG, fg=FAINT, font=(SEG, 9),
                                 wraplength=content_w, justify="center")
         self.msg_lbl.pack(expand=True)
 
         # главная кнопка (с мягким градиентом)
         self.primary_btn = RoundButton(wrap, t("btn.wake"), command=self._primary, width=content_w, height=px(54),
-                                       radius=px(18), bg=BG, fill=PRIMARY, hover=PRIMARY_HOVER, fg=ACCENT_FG,
+                                       radius=px(17), bg=BG, fill=PRIMARY, hover=PRIMARY_HOVER, fg=ACCENT_FG,
                                        font=(SEG, 12, "bold"))
         self.primary_btn.pack()
 
-        tk.Label(wrap, text=self._platform_hint("hide"), bg=BG, fg=FAINT,
-                 font=(SEG, 8)).pack(pady=(px(10), 0))
+        _label(wrap, text=self._platform_hint("hide"), bg=BG, fg=FAINT, font=(SEG, 8),
+                 wraplength=content_w, justify="center").pack(pady=(px(10), 0))
 
         root.update_idletasks()
         h = root.winfo_reqheight()
@@ -248,6 +276,37 @@ class TakeCoffeeApp:
         x = max(0, (sw - W) // 2)
         y = max(0, (sh - h) // 2 - px(8))
         root.geometry(f"+{x}+{y}")
+
+    def _forever_need(self) -> int:
+        heading, inner = self._forever_labels
+        return self.px(14) * 2 + heading.winfo_reqheight() + inner.winfo_reqheight() + self.px(10)
+
+    def _fit_card(self):
+        """Подбирает высоту карточки под содержимое (с запасом на все варианты подсказки цели)."""
+        if not hasattr(self, "panels") or not hasattr(self, "goal_hint_var"):
+            return
+        px = self.px
+        hints = self._goal_hints()
+        need = self._forever_need()
+        for key, panel in self.panels.items():
+            if key == "goal":
+                for text in hints.values():
+                    self.goal_hint_var.set(text)
+                    self.root.update_idletasks()
+                    need = max(need, panel.winfo_reqheight())
+                self.goal_hint_var.set(hints.get(self.goal_type, next(iter(hints.values()))))
+            else:
+                self.root.update_idletasks()
+                need = max(need, panel.winfo_reqheight())
+        need = max(need, px(140))
+        card_h = need + 2 * self._card_border
+        img = rounded_image(self, self.content_w, card_h, self._card_radius, CARD, BG, CARD_LINE, self._card_border)
+        self.card.configure(height=card_h)
+        self.card_bg.configure(image=img)
+        self.card_bg.place_configure(width=self.content_w, height=card_h)
+        self.card_holder.place_configure(x=self._card_radius, y=self._card_border,
+                                         width=self.content_w - 2 * self._card_radius, height=need)
+        self.card_h = card_h
 
     # ------------------------------------------------------------ язык интерфейса
     @staticmethod
@@ -291,6 +350,9 @@ class TakeCoffeeApp:
         self._toast_after = None
         self._lang_menu = None
         self._build()
+        # Tk пересоздаёт окно-обёртку при сборке: возвращаем тёмный заголовок и иконки
+        platforms.apply_window_style(self.root)
+        platforms.set_window_icon(self.root)
         self._apply_cfg(form, strict=True)
         self._show_panel()
         self._render_status()
@@ -303,26 +365,26 @@ class TakeCoffeeApp:
 
     # ------------------------------------------------------------ панели
     def _spin(self, parent, var, lo, hi, width, fmt="%02.0f"):
-        return tk.Spinbox(parent, from_=lo, to=hi, width=width, textvariable=var, justify="center", wrap=True,
-                          format=fmt, bg=INPUT, fg=TEXT, buttonbackground=BTN, insertbackground=TEXT, relief="flat",
-                          bd=0, highlightthickness=self.px(1), highlightbackground=CARD_LINE, highlightcolor=CARD_LINE,
-                          disabledbackground=INPUT, disabledforeground=FAINT, font=(CONS, 15, "bold"))
+        pad = 4 if fmt.startswith("%04") else 2
+        w = self.px(66 if pad == 4 else 48)
+        return Stepper(parent, var, lo, hi, bg=CARD, fill=INPUT, border=CARD_LINE, radius=self.px(10),
+                       width=w, height=self.px(40), left=self.px(8), zone=self.px(18), right=self.px(2),
+                       pad=pad, font=(CONS, 13, "bold"), arrow_font=(SEG, 7, "bold"), fg=TEXT, muted=FAINT,
+                       accent=ACCENT)
 
     def _entry(self, parent, var):
-        # рамка поля не меняет цвет при фокусе/вводе (иначе при правке пути она вспыхивает светлым)
-        return tk.Entry(parent, textvariable=var, bg=INPUT, fg=TEXT, insertbackground=ACCENT, relief="flat", bd=0,
-                        highlightthickness=self.px(1), highlightbackground=CARD_LINE, highlightcolor=CARD_LINE,
-                        selectbackground="#3E2B1C", selectforeground=TEXT, selectborderwidth=0,
-                        disabledbackground=INPUT, disabledforeground=DIM, font=(SEG, 10))
+        # рамка поля — картинка со статичным цветом: при фокусе и вводе она не меняется
+        return EntryBox(parent, var, bg=CARD, fill=INPUT, border=CARD_LINE, radius=self.px(11),
+                        height=self.px(40), width=self.px(160), padx=self.px(11), font=(SEG, 10))
 
     def _chip(self, parent, text, command, width):
-        return RoundButton(parent, text, command=command, width=width, height=self.px(32), radius=self.px(11),
-                           bg=CARD, fill=BTN, hover=BTN_HOVER, fg=BTN_TEXT, font=(SEG, 9, "bold"))
+        return RoundButton(parent, text, command=command, width=width, height=self.px(34), radius=self.px(11),
+                           bg=CARD, fill=BTN, hover=BTN_HOVER, fg=BTN_TEXT, font=(SEG, 9, "bold"), border=BTN_LINE)
 
     def _chips_row(self, parent, specs, count):
         px = self.px
         row = tk.Frame(parent, bg=CARD)
-        row.pack(fill="x", pady=(px(15), 0))
+        row.pack(side="bottom", fill="x", pady=(px(12), 0))
         gap = px(6)
         base = (self.inner_w - (count - 1) * gap) // count
         rest = self.inner_w - (count - 1) * gap - base * count
@@ -359,8 +421,8 @@ class TakeCoffeeApp:
         self.v_date["H"].set(f"{target.hour:02d}")
         self.v_date["M"].set(f"{target.minute:02d}")
 
-    def _build_date_panel(self, f, px, inner_w):
-        tk.Label(f, text=t("date.heading"), bg=CARD, fg=FAINT, font=(SEG, 8, "bold")).pack(anchor="w")
+    def _build_date_panel(self, f, px):
+        _label(f, text=t("date.heading"), bg=CARD, fg=FAINT, font=(SEG, 8, "bold")).pack(anchor="w")
         row = tk.Frame(f, bg=CARD)
         row.pack(anchor="w", pady=(px(11), 0))
         now = datetime.now() + timedelta(hours=1)
@@ -373,50 +435,58 @@ class TakeCoffeeApp:
             "y": tk.StringVar(value=f"{now.year:04d}"), "H": tk.StringVar(value=f"{now.hour:02d}"),
             "M": tk.StringVar(value=f"{minute:02d}"),
         }
-        lbl_font = (CONS, 15, "bold")
-        self._spin(row, self.v_date["d"], 1, 31, 2).pack(side="left", ipady=px(5))
-        tk.Label(row, text=".", bg=CARD, fg=DIM, font=lbl_font).pack(side="left")
-        self._spin(row, self.v_date["m"], 1, 12, 2).pack(side="left", ipady=px(5))
-        tk.Label(row, text=".", bg=CARD, fg=DIM, font=lbl_font).pack(side="left")
-        self._spin(row, self.v_date["y"], 2020, 2100, 4, fmt="%04.0f").pack(side="left", ipady=px(5))
-        tk.Frame(row, bg=CARD, width=px(18), height=1).pack(side="left")
-        self._spin(row, self.v_date["H"], 0, 23, 2).pack(side="left", ipady=px(5))
-        tk.Label(row, text=":", bg=CARD, fg=DIM, font=lbl_font).pack(side="left")
-        self._spin(row, self.v_date["M"], 0, 59, 2).pack(side="left", ipady=px(5))
+        lbl_font = (CONS, 13, "bold")
+        self._spin(row, self.v_date["d"], 1, 31, 2).pack(side="left")
+        _label(row, text=".", bg=CARD, fg=DIM, font=lbl_font).pack(side="left", padx=px(2))
+        self._spin(row, self.v_date["m"], 1, 12, 2).pack(side="left")
+        _label(row, text=".", bg=CARD, fg=DIM, font=lbl_font).pack(side="left", padx=px(2))
+        self._spin(row, self.v_date["y"], 2020, 2100, 4, fmt="%04.0f").pack(side="left")
+        tk.Frame(row, bg=CARD, width=px(12), height=1).pack(side="left")
+        self._spin(row, self.v_date["H"], 0, 23, 2).pack(side="left")
+        _label(row, text=":", bg=CARD, fg=DIM, font=lbl_font).pack(side="left", padx=px(2))
+        self._spin(row, self.v_date["M"], 0, 59, 2).pack(side="left")
         self._chips_row(f, [("chip.plus1h", ("shift", 1)), ("chip.plus3h", ("shift", 3)),
                             ("chip.until2200", ("at", "22:00")), ("chip.until0700", ("at", "07:00"))], 4)
 
-    def _build_timer_panel(self, f, px, inner_w):
-        tk.Label(f, text=t("timer.heading"), bg=CARD, fg=FAINT, font=(SEG, 8, "bold")).pack(anchor="w")
+    def _build_timer_panel(self, f, px):
+        _label(f, text=t("timer.heading"), bg=CARD, fg=FAINT, font=(SEG, 8, "bold")).pack(anchor="w")
         row = tk.Frame(f, bg=CARD)
         row.pack(anchor="w", pady=(px(11), 0))
         self.v_th = tk.StringVar(value="0")
         self.v_tm = tk.StringVar(value="30")
-        self._spin(row, self.v_th, 0, 99, 3).pack(side="left", ipady=px(5))
-        tk.Label(row, text=t("unit.hours_suffix"), bg=CARD, fg=DIM, font=(SEG, 11)).pack(side="left")
-        tk.Frame(row, bg=CARD, width=px(14), height=1).pack(side="left")
-        self._spin(row, self.v_tm, 0, 59, 3).pack(side="left", ipady=px(5))
-        tk.Label(row, text=t("unit.minutes_suffix"), bg=CARD, fg=DIM, font=(SEG, 11)).pack(side="left")
+        self._spin(row, self.v_th, 0, 99, 3).pack(side="left")
+        _label(row, text=t("unit.hours_suffix"), bg=CARD, fg=DIM, font=(SEG, 11)).pack(side="left", padx=(px(7), px(12)))
+        self._spin(row, self.v_tm, 0, 59, 3).pack(side="left")
+        _label(row, text=t("unit.minutes_suffix"), bg=CARD, fg=DIM, font=(SEG, 11)).pack(side="left", padx=(px(7), 0))
         self._chips_row(f, [("chip.min15", ("timer", 15)), ("chip.min30", ("timer", 30)),
                             ("chip.hour1", ("timer", 60)), ("chip.hours2", ("timer", 120)),
                             ("chip.hours4", ("timer", 240))], 5)
 
-    def _build_goal_panel(self, f, px, inner_w):
-        tk.Label(f, text=t("goal.heading"), bg=CARD, fg=FAINT, font=(SEG, 8, "bold")).pack(anchor="w")
-        srow = tk.Frame(f, bg=CARD)
-        srow.pack(fill="x", pady=(px(8), px(9)))
-        gap = px(6)
-        base = (inner_w - 2 * gap) // 3
-        rest = inner_w - 2 * gap - base * 3
+    def _build_goal_panel(self, f, px):
+        _label(f, text=t("goal.heading"), bg=CARD, fg=FAINT, font=(SEG, 8, "bold")).pack(anchor="w")
+
+        # тип цели: сегментированный переключатель внутри карточки
+        track_h = px(36)
+        srow = tk.Frame(f, bg=CARD, height=track_h)
+        srow.pack(fill="x", pady=(px(9), px(10)))
+        srow.pack_propagate(False)
+        _label(srow, image=rounded_image(self, self.inner_w, track_h, px(10), INPUT, CARD, CARD_LINE, 1),
+                 bg=CARD, bd=0, highlightthickness=0).place(x=0, y=0)
+        gap = px(3)
+        seg_row = tk.Frame(srow, bg=INPUT)
+        seg_row.place(x=gap, y=gap, width=self.inner_w - 2 * gap, height=track_h - 2 * gap)
         self.goal_tabs = {}
+        inner_goals = self.inner_w - 2 * gap
+        base = (inner_goals - 2 * gap) // 3
+        rest = inner_goals - 2 * gap - base * 3
         for i, key in enumerate(GOAL_KEYS):
-            btn = RoundButton(srow, t(f"goal_tab.{key}"), command=lambda k=key: self._select_goal_type(k),
-                              width=base + (1 if i < rest else 0), height=px(32), radius=px(11), bg=CARD,
-                              fill=BTN, hover=BTN_HOVER, fg=TAB_IDLE, font=(SEG, 9, "bold"))
+            btn = RoundButton(seg_row, t(f"goal_tab.{key}"), command=lambda k=key: self._select_goal_type(k),
+                              width=base + (1 if i < rest else 0), height=track_h - 2 * gap, radius=px(8),
+                              bg=INPUT, fill=INPUT, hover=BTN_HOVER, fg=TAB_IDLE, font=(SEG, 9, "bold"))
             btn.pack(side="left", padx=(0 if i == 0 else gap, 0))
             self.goal_tabs[key] = btn
 
-        area = tk.Frame(f, bg=CARD, height=px(34))
+        area = tk.Frame(f, bg=CARD, height=px(40))
         area.pack(fill="x")
         area.pack_propagate(False)
         self.goal_areas = {}
@@ -427,53 +497,81 @@ class TakeCoffeeApp:
         # файл / папка
         a = self.goal_areas["file"]
         self.v_gpath = tk.StringVar()
-        self._entry(a, self.v_gpath).pack(side="left", fill="x", expand=True, ipady=px(6))
+        box = self._entry(a, self.v_gpath)
+        box.pack(side="left", fill="x", expand=True)
+        self.path_box = box
+        self.path_entry = box.entry
         small_font = (SEG, 9, "bold")
-        small = dict(height=px(34), radius=px(11), bg=CARD, fill=BTN, hover=BTN_HOVER, fg=BTN_TEXT, font=small_font)
         for text_key, command in (("goal.pick_file", self._pick_file), ("goal.pick_folder", self._pick_folder)):
             label = t(text_key)
-            btn_w = max(px(58), self._measure(label, small_font) + px(22))
-            RoundButton(a, label, command=command, width=btn_w, **small).pack(side="left", padx=(px(6), 0))
+            btn_w = max(px(58), self._measure(label, small_font) + px(24))
+            RoundButton(a, label, command=command, width=btn_w, height=px(40), radius=px(11), bg=CARD, fill=BTN,
+                        hover=BTN_HOVER, fg=BTN_TEXT, font=small_font, border=BTN_LINE).pack(side="left", padx=(px(6), 0))
 
-        # процесс
+        # процесс: системный combobox без собственной рамки внутри скруглённого поля
         a = self.goal_areas["process"]
         style = ttk.Style(self.root)
         try:
             style.theme_use("clam")
         except Exception:
             pass
-        style.configure("Coffee.TCombobox", fieldbackground=INPUT, background=BTN, foreground=TEXT, arrowcolor=TEXT,
-                        bordercolor=CARD_LINE, lightcolor=CARD_LINE, darkcolor=CARD_LINE, selectbackground="#3E2B1C",
-                        selectforeground=TEXT, padding=(px(8), px(5)), arrowsize=px(13))
+        style.configure("Coffee.TCombobox", fieldbackground=INPUT, background=INPUT, foreground=TEXT, arrowcolor=DIM,
+                        bordercolor=INPUT, lightcolor=INPUT, darkcolor=INPUT, selectbackground="#3E2B1C",
+                        selectforeground=TEXT, padding=(px(2), px(7)), arrowsize=px(15))
         style.map("Coffee.TCombobox",
                   fieldbackground=[("disabled", INPUT), ("readonly", INPUT), ("focus", INPUT), ("!disabled", INPUT)],
                   foreground=[("disabled", FAINT), ("readonly", TEXT), ("!disabled", TEXT)],
-                  background=[("disabled", BTN), ("pressed", BTN), ("active", BTN_HOVER), ("focus", BTN), ("!disabled", BTN)],
-                  arrowcolor=[("disabled", FAINT), ("pressed", ACCENT), ("active", ACCENT), ("!disabled", TEXT)],
+                  background=[("disabled", INPUT), ("pressed", INPUT), ("active", INPUT), ("focus", INPUT),
+                              ("!disabled", INPUT)],
+                  arrowcolor=[("disabled", FAINT), ("pressed", ACCENT), ("active", ACCENT), ("!disabled", DIM)],
                   selectbackground=[("readonly", "#3E2B1C"), ("!disabled", "#3E2B1C")],
                   selectforeground=[("readonly", TEXT), ("!disabled", TEXT)],
-                  bordercolor=[("focus", ACCENT), ("!disabled", CARD_LINE)], lightcolor=[("!disabled", CARD_LINE)],
-                  darkcolor=[("!disabled", CARD_LINE)])
+                  bordercolor=[("focus", INPUT), ("!disabled", INPUT)], lightcolor=[("!disabled", INPUT)],
+                  darkcolor=[("!disabled", INPUT)])
         self.root.option_add("*TCombobox*Listbox.background", INPUT)
         self.root.option_add("*TCombobox*Listbox.foreground", TEXT)
         self.root.option_add("*TCombobox*Listbox.selectBackground", "#3E2B1C")
         self.root.option_add("*TCombobox*Listbox.selectForeground", ACCENT)
         self.root.option_add("*TCombobox*Listbox.font", (SEG, 10))
         self.v_gproc = tk.StringVar()
+        field = tk.Canvas(a, bg=CARD, height=px(40), width=px(200), highlightthickness=0, bd=0)
+        field.pack(side="left", fill="x", expand=True)
+        self.proc_field = field
+        # combobox — потомок самого canvas: иначе его перекрывает фоновая картинка поля
         self.proc_box = ttk.Combobox(
-            a, textvariable=self.v_gproc, values=self._proc_values(), style="Coffee.TCombobox", font=(SEG, 10),
+            field, textvariable=self.v_gproc, values=self._proc_values(), style="Coffee.TCombobox", font=(SEG, 10),
             width=30, state="normal")
-        self.proc_box.pack(side="left", fill="x", expand=True, ipady=px(4))
+        win_id = field.create_window(0, 0, anchor="nw", window=self.proc_box)
+
+        def _layout_proc(event, c=field, wid=win_id):
+            w, h = int(event.width), int(event.height)
+            if w < 8 or h < 8:
+                return
+            img = rounded_image(self, w, h, px(11), INPUT, CARD, CARD_LINE, 1)
+            item = getattr(c, "_tc_bg_item", None)
+            if item is None:
+                item = c.create_image(0, 0, anchor="nw", image=img)
+                c._tc_bg_item = item
+                c.tag_lower(item)
+            else:
+                c.itemconfigure(item, image=img)
+            c.coords(wid, px(6), 1)
+            c.itemconfigure(wid, width=max(10, w - 2 * px(6)), height=max(10, h - 2))
+
+        field.bind("<Configure>", _layout_proc)
         self.proc_box.bind("<Button-1>", lambda _e: self._refresh_procs(), add="+")
 
         # команда
         a = self.goal_areas["command"]
         self.v_gcmd = tk.StringVar()
-        self._entry(a, self.v_gcmd).pack(side="left", fill="x", expand=True, ipady=px(6))
+        box = self._entry(a, self.v_gcmd)
+        box.pack(side="left", fill="x", expand=True)
+        self.cmd_box = box
+        self.cmd_entry = box.entry
 
         self.goal_hint_var = tk.StringVar()
-        tk.Label(f, textvariable=self.goal_hint_var, bg=CARD, fg=FAINT, font=(SEG, 9), wraplength=inner_w,
-                 justify="left", anchor="w").pack(fill="x", pady=(px(8), 0))
+        _label(f, textvariable=self.goal_hint_var, bg=CARD, fg=FAINT, font=(SEG, 9), wraplength=self.inner_w,
+                 justify="left", anchor="w").pack(fill="x", pady=(px(9), 0))
 
     def _goal_hints(self) -> dict:
         return {
@@ -482,12 +580,18 @@ class TakeCoffeeApp:
             "command": t("goal.hint.command", example=self._platform_hint("command_example")),
         }
 
-    def _build_forever_panel(self, f, px, inner_w):
-        tk.Label(f, text=t("forever.heading"), bg=CARD, fg=FAINT, font=(SEG, 8, "bold")).pack(anchor="w")
-        tk.Label(f, text=t("forever.title"), bg=CARD, fg=TEXT, font=(SEG, 11, "bold"), wraplength=inner_w,
-                 justify="left").pack(anchor="w", pady=(px(14), px(6)))
-        tk.Label(f, text=self._platform_hint("stop"), bg=CARD, fg=DIM, font=(SEG, 9), wraplength=inner_w,
-                 justify="left").pack(anchor="w")
+    def _build_forever_panel(self, f, px):
+        heading = _label(f, text=t("forever.heading"), bg=CARD, fg=FAINT, font=(SEG, 8, "bold"))
+        heading.pack(anchor="w")
+        body = tk.Frame(f, bg=CARD)
+        body.pack(fill="both", expand=True)
+        inner = tk.Frame(body, bg=CARD)
+        inner.place(x=0, rely=0.5, anchor="w")
+        _label(inner, text=t("forever.title"), bg=CARD, fg=TEXT, font=(SEG, 11, "bold"), wraplength=self.inner_w,
+                 justify="left", anchor="w").pack(anchor="w")
+        _label(inner, text=self._platform_hint("stop"), bg=CARD, fg=DIM, font=(SEG, 9), wraplength=self.inner_w,
+                 justify="left", anchor="w").pack(anchor="w", pady=(px(10), 0))
+        self._forever_labels = (heading, inner)
 
     # ------------------------------------------------------------ данные форм
     def _proc_values(self):
@@ -571,12 +675,13 @@ class TakeCoffeeApp:
         self._set_tabs()
 
     def _style_goal_tabs(self):
+        running = self.phase == "running"
         for key, btn in self.goal_tabs.items():
             if key == self.goal_type:
-                btn.set(fill="#3B2A19", hover="#3B2A19", fg=ACCENT)
+                btn.set(fill=GOAL_SEG_ACTIVE, hover=GOAL_SEG_ACTIVE, fg=ACCENT)
             else:
-                btn.set(fill=BTN, hover=BTN_HOVER, fg="#8C7B6E" if self.phase == "running" else TAB_IDLE,
-                        enabled=self.phase != "running")
+                btn.set(fill=INPUT, hover=INPUT if running else BTN_HOVER, fg="#6F6258" if running else TAB_IDLE,
+                        enabled=not running)
 
     def _set_tabs(self):
         running = self.phase == "running"
@@ -794,11 +899,11 @@ class TakeCoffeeApp:
         c = self.badge
         h = px(28)
         if self.phase == "running":
-            bg, dot, fg, text = BADGE_AWAKE_BG, ACCENT, ACCENT, t("badge.awake")
+            bg, line, dot, fg, text = BADGE_AWAKE_BG, BADGE_AWAKE_LINE, ACCENT, ACCENT, t("badge.awake")
         else:
-            bg, dot, fg, text = BADGE_SLEEP_BG, FAINT, DIM, t("badge.sleeping")
-        r = px(3.5)
+            bg, line, dot, fg, text = BADGE_SLEEP_BG, BADGE_SLEEP_LINE, FAINT, DIM, t("badge.sleeping")
         font = (SEG, 9, "bold")
+        r = max(2, px(3.5))
         x_dot = px(13) + r
         x_text = x_dot + r + px(7)
         w = x_text + self._measure(text, font) + px(14)  # ширина по тексту, чтобы плашка не была кривой
@@ -807,65 +912,71 @@ class TakeCoffeeApp:
                 c.configure(width=w)
         except (tk.TclError, ValueError):
             pass
-        c.delete("all")
-        fill_round_rect(c, 0, 0, w - 1, h - 1, h / 2, bg)
-        c.create_oval(x_dot - r, h / 2 - r, x_dot + r, h / 2 + r, fill=dot, outline=dot)
-        c.create_text(x_text, h / 2, text=text, fill=fg, font=font, anchor="w")
+        img = rounded_image(self, w, h, h // 2, bg, BG, line, 1)
+        dot_img = rounded_image(self, 2 * r, 2 * r, r, dot, bg)
+        if self._badge_item is None:
+            self._badge_item = c.create_image(0, 0, anchor="nw", image=img)
+            self._badge_dot = c.create_image(x_dot, h / 2.0, anchor="center", image=dot_img)
+            self._badge_text = c.create_text(x_text, h / 2.0, text=text, fill=fg, font=font, anchor="w")
+        else:
+            c.itemconfigure(self._badge_item, image=img)
+            c.itemconfigure(self._badge_dot, image=dot_img)
+            c.coords(self._badge_dot, x_dot, h / 2.0)
+            c.itemconfigure(self._badge_text, text=text, fill=fg, font=font)
+            c.coords(self._badge_text, x_text, h / 2.0)
 
     def _draw_ring(self):
+        self._ring_dirty = False
+        self._last_ring_draw = time.time()
         c = self.ring
         S = self.ring_size
         px = self.px
-        c.delete("all")
+        c.delete("fg")
         cx = S / 2.0
-        width = px(11)
-        radius = S / 2.0 - width / 2.0 - px(2)
-        bbox = (cx - radius, cx - radius, cx + radius, cx + radius)
-        c.create_oval(*bbox, outline=TRACK, width=width)
 
         def cup():
             if self._cup_img is not None:
-                c.create_image(cx, cx, image=self._cup_img)
+                c.create_image(cx, cx, image=self._cup_img, tags="fg")
             else:
-                c.create_text(cx, cx, text="☕", fill=TEXT, font=(EMO, 40))
+                c.create_text(cx, cx, text="☕", fill=TEXT, font=(EMO, 40), tags="fg")
 
         if self.phase == "idle":
+            c.show_track()
             cup()
             return
         if self.phase == "running":
             if self.mode in ("timer", "date"):
                 rem = max(0.0, self.deadline - time.time())
                 progress = rem / self.duration if self.duration > 0 else 0.0
-                extent = -359.9 * min(1.0, max(0.0, progress))
-                if extent < -1.0:
-                    c.create_arc(*bbox, start=90, extent=extent, style="arc", outline=ACCENT, width=width)
+                c.show_progress(progress, ACCENT)
                 main, sub = fmt_hms(rem), t("ring.left")
             elif self.mode == "forever":
-                c.create_arc(*bbox, start=90 - self.spin, extent=-110, style="arc", outline=ACCENT, width=width)
+                c.show_arc(self.spin, 110.0, ACCENT)
                 main, sub = "∞", t("ring.unlimited")
             else:
-                c.create_arc(*bbox, start=90 - self.spin, extent=-110, style="arc", outline=ACCENT, width=width)
+                c.show_arc(self.spin, 110.0, ACCENT)
                 main, sub = fmt_hms(time.time() - self.started_wall, up=False), t("ring.running")
             size = 33 if len(main) <= 5 else 24
-            c.create_text(cx, cx - px(9), text=main, fill=TEXT, font=(SEG, size, "bold"))
-            c.create_text(cx, cx + px(23), text=sub, fill=DIM, font=(SEG, 9))
+            c.create_text(cx, cx - px(9), text=main, fill=TEXT, font=(SEG, size, "bold"), tags="fg")
+            c.create_text(cx, cx + px(23), text=sub, fill=DIM, font=(SEG, 9), tags="fg")
             return
 
         res = self.result or {}
         ok = res.get("ok")
         if ok is True:
-            c.create_oval(*bbox, outline=GREEN, width=width)
+            c.show_full(GREEN)
             if res.get("mode") in ("timer", "date"):
                 main, sub = "0:00", t("ring.time_up")
             else:
                 main, sub = "✓", t("ring.done")
-            c.create_text(cx, cx - px(8), text=main, fill=GREEN, font=(SEG, 34, "bold"))
-            c.create_text(cx, cx + px(24), text=sub, fill=DIM, font=(SEG, 9))
+            c.create_text(cx, cx - px(8), text=main, fill=GREEN, font=(SEG, 34, "bold"), tags="fg")
+            c.create_text(cx, cx + px(24), text=sub, fill=DIM, font=(SEG, 9), tags="fg")
         elif ok is False:
-            c.create_oval(*bbox, outline=RED, width=width)
-            c.create_text(cx, cx - px(6), text="!", fill=RED, font=(SEG, 38, "bold"))
-            c.create_text(cx, cx + px(26), text=t("ring.error"), fill=DIM, font=(SEG, 9))
+            c.show_full(RED)
+            c.create_text(cx, cx - px(6), text="!", fill=RED, font=(SEG, 38, "bold"), tags="fg")
+            c.create_text(cx, cx + px(26), text=t("ring.error"), fill=DIM, font=(SEG, 9), tags="fg")
         else:
+            c.show_track()
             cup()
 
     def _update_tray(self):
@@ -891,10 +1002,14 @@ class TakeCoffeeApp:
             elif self.mode == "goal":
                 self._poll_goal(now)
             if self.phase == "running" and self.mode in ("forever", "goal"):
-                self.spin = (self.spin + 6.0) % 360.0
+                # спиннер: полный оборот за 6 секунд; угол считается от времени, поэтому не зависит от частоты кадров
+                self.spin = (now * 60.0) % 360.0
         if self.phase == "running" or self._ring_dirty:
-            self._draw_ring()
-            self._ring_dirty = False
+            # пока окно скрыто в трее, кольцо не перерисовываем (при показе оно обновится по _ring_dirty)
+            visible = bool(self.root.winfo_viewable())
+            interval = 0.5 if self.mode in ("timer", "date") else 0.15
+            if self._ring_dirty or (visible and now - self._last_ring_draw >= interval):
+                self._draw_ring()
         self._after_tick = self.root.after(100, self._tick)
 
     def _poll_events(self):
@@ -930,6 +1045,7 @@ class TakeCoffeeApp:
             self.root.attributes("-topmost", True)
             self._after_unpin = self.root.after(200, self._unpin)
             self.root.focus_force()
+            self._ring_dirty = True
             platforms.apply_window_style(self.root)
         except tk.TclError:
             pass
@@ -985,16 +1101,21 @@ class TakeCoffeeApp:
                 top.attributes("-alpha", 0.98)
             except tk.TclError:
                 pass
-            top.configure(bg=BG)
+            top.configure(bg=TOAST_LINE)
             w = px(360)
-            outer = tk.Frame(top, bg=ACCENT, padx=px(3))
-            outer.pack(fill="both", expand=True)
-            inner = tk.Frame(outer, bg=TOAST_BG, padx=px(15), pady=px(11))
-            inner.pack(fill="both", expand=True)
-            t1 = tk.Label(inner, text=title, bg=TOAST_BG, fg=ACCENT, font=(SEG, 10, "bold"), anchor="w")
+            border = tk.Frame(top, bg=TOAST_LINE, padx=px(1), pady=px(1))
+            border.pack(fill="both", expand=True)
+            row = tk.Frame(border, bg=TOAST_BG)
+            row.pack(fill="both", expand=True)
+            bar = tk.Frame(row, bg=ACCENT, width=px(3))
+            bar.pack(side="left", fill="y")
+            bar.pack_propagate(False)
+            inner = tk.Frame(row, bg=TOAST_BG, padx=px(15), pady=px(11))
+            inner.pack(side="left", fill="both", expand=True)
+            t1 = _label(inner, text=title, bg=TOAST_BG, fg=ACCENT, font=(SEG, 10, "bold"), anchor="w")
             t1.pack(fill="x")
-            t2 = tk.Label(inner, text=detail, bg=TOAST_BG, fg=TEXT, font=(SEG, 9), anchor="w", justify="left",
-                          wraplength=w - px(48))
+            t2 = _label(inner, text=detail, bg=TOAST_BG, fg=TEXT, font=(SEG, 9), anchor="w", justify="left",
+                          wraplength=w - px(52))
             t2.pack(fill="x", pady=(px(3), 0))
             top.update_idletasks()
             h = top.winfo_reqheight()
@@ -1002,7 +1123,7 @@ class TakeCoffeeApp:
             x = max(0, sw - w - px(20))
             y = max(0, sh - h - px(70))
             top.geometry(f"{w}x{h}+{x}+{y}")
-            for widget in (top, outer, inner, t1, t2):
+            for widget in (top, border, row, bar, inner, t1, t2):
                 widget.bind("<Button-1>", lambda _e: self._on_toast_click())
             self._toast = top
             self._toast_after = self.root.after(10000, self._close_toast)

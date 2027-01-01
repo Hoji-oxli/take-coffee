@@ -32,7 +32,7 @@ STRINGS = {
     "goal.pick_file": "Arquivo…",
     "goal.pick_folder": "Pasta…",
     "goal.hint.file": "Arquivo: espera até ele aparecer e parar de crescer. Pasta: espera até os downloads nela terminarem (.crdownload, .part etc.).",
-    "goal.hint.process": "A tela fica acordada enquanto o processo estiver em execução; quando ele terminar, ela pode dormir. Por exemplo: {example}.",
+    "goal.hint.process": "A tela fica acordada enquanto o processo roda; quando ele terminar, ela pode dormir. Ex.: {example}.",
     "goal.hint.command": "O comando roda oculto e a tela fica acordada até ele terminar. Exemplo: {example}",
 
     "forever.heading": "MODO SEMPRE",
